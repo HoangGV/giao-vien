@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chấm Bài &amp; Scanner</title>
+  <meta name="description" content="Bộ công cụ giáo viên: Chấm Bài (chấm trắc nghiệm, đúng sai, tự luận) và Scanner (quét tài liệu và tạo PDF).">
+  <meta property="og:title" content="Chấm Bài &amp; Scanner">
+  <meta property="og:description" content="Bộ công cụ giáo viên: Chấm Bài (chấm trắc nghiệm, đúng sai, tự luận) và Scanner (quét tài liệu và tạo PDF).">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f8f7f3;
+      color: #1c1917;
+    }
+    main {
+      width: 100%;
+      max-width: 560px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    header img {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.2;
+    }
+    p.sub {
+      margin: 4px 0 0;
+      color: #57534e;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    a.card {
+      display: block;
+      padding: 20px;
+      border-radius: 14px;
+      background: #ffffff;
+      border: 1px solid #e7e5e4;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    a.card:hover {
+      border-color: #2563eb;
+      transform: translateY(-2px);
+    }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      color: #1d4ed8;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #57534e;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="/icon.svg" alt="Chấm Bài" width="44" height="44">
+      <div>
+        <h1>Chấm Bài &amp; Scanner</h1>
+        <p class="sub">Chọn công cụ để mở</p>
+      </div>
+    </header>
+    <div class="grid">
+      <a class="card" href="/grade/">
+        <h2>Chấm Bài</h2>
+        <p>Chấm phiếu trắc nghiệm, đúng sai, tự luận theo hướng dẫn chấm và xuất bảng điểm.</p>
+      </a>
+      <a class="card" href="/scan/">
+        <h2>Scanner</h2>
+        <p>Chụp và cắt gọn tài liệu thành bản quét sắc nét và xuất tệp PDF ngay trên máy.</p>
+      </a>
+    </div>
+  </main>
+</body>
+</html>
