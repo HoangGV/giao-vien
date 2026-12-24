@@ -1,3 +1,5 @@
+import firebaseConfig from '../../../firebase-applet-config.json';
+
 export interface PickedDriveFile {
   id: string;
   name: string;
@@ -52,6 +54,7 @@ interface GooglePickerApi {
   PickerBuilder: new () => {
     addView(view: unknown): unknown;
     enableFeature(feature: string): unknown;
+    setAppId(appId: string): unknown;
     setLocale(locale: string): unknown;
     setTitle(title: string): unknown;
     setOAuthToken(token: string): unknown;
@@ -167,6 +170,9 @@ export async function pickDriveFiles(
       builder.addView(view);
       if (options.multiSelect !== false) {
         builder.enableFeature(pickerApi.Feature.MULTISELECT_ENABLED);
+      }
+      if (firebaseConfig.messagingSenderId) {
+        builder.setAppId(firebaseConfig.messagingSenderId);
       }
       builder.setLocale('vi');
       if (options.title) {
