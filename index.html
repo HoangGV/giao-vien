@@ -1,102 +1,79 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Chấm Bài &amp; Scanner</title>
-  <meta name="description" content="Bộ công cụ giáo viên: Chấm Bài (chấm trắc nghiệm, đúng sai, tự luận) và Scanner (quét tài liệu và tạo PDF).">
-  <meta property="og:title" content="Chấm Bài &amp; Scanner">
-  <meta property="og:description" content="Bộ công cụ giáo viên: Chấm Bài (chấm trắc nghiệm, đúng sai, tự luận) và Scanner (quét tài liệu và tạo PDF).">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #f8f7f3;
-      color: #1c1917;
-    }
-    main {
-      width: 100%;
-      max-width: 560px;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 24px;
-    }
-    header img {
-      width: 44px;
-      height: 44px;
-      border-radius: 10px;
-    }
-    h1 {
-      margin: 0;
-      font-size: 24px;
-      line-height: 1.2;
-    }
-    p.sub {
-      margin: 4px 0 0;
-      color: #57534e;
-      font-size: 14px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 16px;
-    }
-    a.card {
-      display: block;
-      padding: 20px;
-      border-radius: 14px;
-      background: #ffffff;
-      border: 1px solid #e7e5e4;
-      text-decoration: none;
-      color: inherit;
-      transition: border-color 0.15s ease, transform 0.15s ease;
-    }
-    a.card:hover {
-      border-color: #2563eb;
-      transform: translateY(-2px);
-    }
-    .card h2 {
-      margin: 0 0 6px;
-      font-size: 18px;
-      color: #1d4ed8;
-    }
-    .card p {
-      margin: 0;
-      font-size: 14px;
-      line-height: 1.5;
-      color: #57534e;
-    }
-  </style>
-</head>
-<body>
-  <main>
-    <header>
-      <img src="/icon.svg" alt="Chấm Bài" width="44" height="44">
-      <div>
-        <h1>Chấm Bài &amp; Scanner</h1>
-        <p class="sub">Chọn công cụ để mở</p>
-      </div>
-    </header>
-    <div class="grid">
-      <a class="card" href="/grade/">
-        <h2>Chấm Bài</h2>
-        <p>Chấm phiếu trắc nghiệm, đúng sai, tự luận theo hướng dẫn chấm và xuất bảng điểm.</p>
-      </a>
-      <a class="card" href="/scan/">
-        <h2>Scanner</h2>
-        <p>Chụp và cắt gọn tài liệu thành bản quét sắc nét và xuất tệp PDF ngay trên máy.</p>
-      </a>
-    </div>
-  </main>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>GV Star — Bộ công cụ dành cho giáo viên</title>
+    <meta
+      name="description"
+      content="GV Star là bộ công cụ chạy hoàn toàn trên trình duyệt dành cho giáo viên: scan tài liệu thành PDF sắc nét và chấm phiếu trắc nghiệm, đúng sai, tự luận nhanh chóng, bảo mật trên thiết bị."
+    />
+    <meta name="theme-color" content="#4168e1" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="GV Star" />
+
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:site_name" content="GV Star" />
+    <meta property="og:title" content="GV Star — Bộ công cụ dành cho giáo viên" />
+    <meta
+      property="og:description"
+      content="Scan tài liệu thành PDF sắc nét và chấm phiếu trắc nghiệm, đúng sai, tự luận ngay trên trình duyệt. Riêng tư, nhanh gọn, dùng được cả khi ngoại tuyến."
+    />
+    <meta property="og:url" content="https://YOUR-DOMAIN/" />
+    <meta property="og:image" content="https://YOUR-DOMAIN/ndh-gv-star.webp" />
+    <meta property="og:image:alt" content="GV Star — Bộ công cụ dành cho giáo viên" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GV Star — Bộ công cụ dành cho giáo viên" />
+    <meta
+      name="twitter:description"
+      content="Scan tài liệu thành PDF và chấm phiếu trắc nghiệm, tự luận ngay trên trình duyệt dành cho giáo viên."
+    />
+    <meta name="twitter:image" content="https://YOUR-DOMAIN/ndh-gv-star.webp" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "GV Star",
+        "description": "Bộ công cụ web dành cho giáo viên: scan tài liệu thành PDF và chấm phiếu trắc nghiệm, đúng sai, tự luận trực tiếp trên trình duyệt.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "vi",
+        "url": "https://YOUR-DOMAIN/",
+        "image": "https://YOUR-DOMAIN/ndh-gv-star.webp",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "VND"
+        }
+      }
+    </script>
+
+    <!-- Prevent theme flash: always default to light mode unless user explicitly chose dark -->
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('gv-star:theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0f172a');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-surface text-ink antialiased selection:bg-brand/20 selection:text-ink">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

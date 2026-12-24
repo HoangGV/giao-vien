@@ -1,0 +1,597 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Eye,
+  EyeOff,
+  Info,
+  KeyRound,
+  Moon,
+  RefreshCw,
+  ShieldAlert,
+  Smartphone,
+  Sun,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  clearAiKey,
+  DEFAULT_AI_MODELS,
+  fetchGeminiModels,
+  getAiConfig,
+  saveAiConfig,
+  SUGGESTED_CLAUDE_MODELS,
+  SUGGESTED_GEMINI_MODELS,
+  testAiConnection,
+  type AiError,
+  type AiProvider,
+} from '../../lib/ai';
+import {
+  exportBackupJson,
+  getStorageSummary,
+  importBackupJson,
+  wipeAllData,
+} from '../../lib/storage/db';
+import { OPEN_SOURCE_LICENSES, SITE_CONFIG } from '../../config/site';
+import { useTheme } from '../../hooks/useTheme';
+import { useToast } from '../../hooks/useToast';
+import { usePwa } from '../../components/pwa/PwaProvider';
+import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { ClassManager } from '../classes/ClassManager';
+
+function formatBytes(bytes: number | null): string {
+  if (bytes === null) return 'Chưa xác định';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function SettingsPage() {
+  const { theme, setTheme } = useTheme();
+  const { showToast } = useToast();
+  const { canInstall, isStandalone, isIosSafari, needRefresh, promptInstall, checkForUpdate, applyUpdate } =
+    usePwa();
+
+  // AI settings state
+  const initialAi = getAiConfig();
+  const [provider, setProvider] = useState<AiProvider>(initialAi.provider);
+  const [apiKey, setApiKey] = useState(initialAi.key);
+  const [model, setModel] = useState(initialAi.model);
+  const [showKey, setShowKey] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [geminiModels, setGeminiModels] = useState<string[]>(SUGGESTED_GEMINI_MODELS);
+  const [aiStatusMsg, setAiStatusMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  // Data state
+  const [summary, setSummary] = useState<{
+    classes: number;
+    exams: number;
+    papers: number;
+    scanDocs: number;
+    scanPages: number;
+    usageBytes: number | null;
+  } | null>(null);
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wiping, setWiping] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  const loadSummary = async () => {
+    const s = await getStorageSummary();
+    setSummary(s);
+  };
+
+  useEffect(() => {
+    void loadSummary();
+  }, []);
+
+  const handleProviderChange = (nextProvider: AiProvider) => {
+    setProvider(nextProvider);
+    const nextModel = DEFAULT_AI_MODELS[nextProvider];
+    setModel(nextModel);
+    saveAiConfig({ provider: nextProvider, model: nextModel, key: apiKey });
+    setAiStatusMsg(null);
+  };
+
+  const handleSaveAi = () => {
+    saveAiConfig({ provider, key: apiKey, model: model || DEFAULT_AI_MODELS[provider] });
+    showToast('Đã lưu cấu hình AI trên máy.', 'success');
+  };
+
+  const handleClearKey = () => {
+    clearAiKey();
+    setApiKey('');
+    setAiStatusMsg(null);
+    showToast('Đã xóa API key khỏi trình duyệt.', 'info');
+  };
+
+  const handleFetchModels = async () => {
+    if (!apiKey.trim()) {
+      showToast('Hãy nhập khóa API Gemini trước.', 'warning');
+      return;
+    }
+    setLoadingModels(true);
+    try {
+      const list = await fetchGeminiModels(apiKey);
+      if (list.length) {
+        const merged = Array.from(new Set([DEFAULT_AI_MODELS.gemini, ...list]));
+        setGeminiModels(merged);
+        showToast(`Đã tải ${list.length} mẫu Gemini khả dụng.`, 'success');
+      }
+    } catch (e) {
+      const err = e as AiError;
+      showToast(err.vi || 'Không tải được danh sách model.', 'error');
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  const handleTestAi = async () => {
+    if (!apiKey.trim()) {
+      showToast('Vui lòng nhập API key trước khi kiểm tra.', 'warning');
+      return;
+    }
+    saveAiConfig({ provider, key: apiKey, model: model || DEFAULT_AI_MODELS[provider] });
+    setTestingAi(true);
+    setAiStatusMsg(null);
+    try {
+      const msg = await testAiConnection({
+        provider,
+        key: apiKey,
+        model: model || DEFAULT_AI_MODELS[provider],
+      });
+      setAiStatusMsg({ tone: 'ok', text: msg });
+      showToast('Kết nối AI thành công.', 'success');
+    } catch (e) {
+      const err = e as AiError;
+      const text = err.vi || 'Không kết nối được tới máy chủ AI.';
+      setAiStatusMsg({ tone: 'err', text });
+      showToast(text, 'error');
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handleBackup = async () => {
+    try {
+      const payload = await exportBackupJson();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gv-star-sao-luu-${stamp}.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Đã tải xuống tệp sao lưu dữ liệu (không gồm API key).', 'success');
+    } catch {
+      showToast('Không thể tạo tệp sao lưu.', 'error');
+    }
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const stats = await importBackupJson(text);
+      await loadSummary();
+      showToast(
+        `Khôi phục xong: ${stats.classes} lớp, ${stats.exams} đề, ${stats.papers} bài chấm, ${stats.scanDocs} tài liệu scan.`,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Không thể khôi phục tệp sao lưu.',
+        'error'
+      );
+    }
+  };
+
+  const handleWipeAll = async () => {
+    setWiping(true);
+    try {
+      await wipeAllData();
+      setApiKey('');
+      setAiStatusMsg(null);
+      await loadSummary();
+      setWipeOpen(false);
+      showToast('Đã xóa toàn bộ dữ liệu GV Star trên thiết bị này.', 'info');
+    } finally {
+      setWiping(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const hasUpdate = await checkForUpdate();
+      if (hasUpdate || needRefresh) {
+        showToast('Đã phát hiện phiên bản mới. Bấm "Tải lại" để cập nhật.', 'success');
+      } else {
+        showToast('GV Star đang ở phiên bản mới nhất.', 'info');
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallPwa = async () => {
+    const res = await promptInstall();
+    if (res === 'accepted') {
+      showToast('Đang cài đặt GV Star lên thiết bị.', 'success');
+    } else if (res === 'unavailable') {
+      showToast(
+        isIosSafari
+          ? 'Trên iPhone/iPad: bấm nút Chia sẻ ở thanh Safari rồi chọn "Thêm vào Màn hình chính".'
+          : 'Hãy mở trình duyệt Chrome hoặc Edge và chọn biểu tượng Cài đặt trên thanh địa chỉ.',
+        'info',
+        5500
+      );
+    }
+  };
+
+  const modelOptions = provider === 'gemini' ? geminiModels : SUGGESTED_CLAUDE_MODELS;
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <header className="border-b border-line pb-6">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Cài đặt</h1>
+        <p className="mt-1.5 text-sm text-ink-muted">
+          Thiết lập dùng chung cho toàn bộ công cụ GV Star trên trình duyệt này.
+        </p>
+      </header>
+
+      <div className="mt-8 space-y-10">
+        {/* 1. AI Configuration */}
+        <section aria-labelledby="sec-ai" className="border-b border-line pb-8">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-brand-ink" />
+            <h2 id="sec-ai" className="text-lg font-semibold text-ink">
+              Cấu hình AI (dùng để tạo đề tự động & chấm tự luận)
+            </h2>
+          </div>
+          <p className="mt-1 text-sm text-ink-muted">
+            Chấm trắc nghiệm & đúng/sai và Scan tài liệu chạy hoàn toàn không cần AI. Chỉ cần nhập
+            khóa API khi muốn dùng AI đọc đề hoặc chấm bài viết tay tự luận.
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="ai-provider" className="block text-sm font-medium text-ink">
+                Nhà cung cấp AI
+              </label>
+              <select
+                id="ai-provider"
+                value={provider}
+                onChange={(e) => handleProviderChange(e.target.value as AiProvider)}
+                className="mt-1.5 min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink"
+              >
+                <option value="gemini">Google Gemini (Google AI Studio)</option>
+                <option value="claude">Anthropic Claude</option>
+              </select>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label htmlFor="ai-model" className="block text-sm font-medium text-ink">
+                  Model sử dụng
+                </label>
+                {provider === 'gemini' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleFetchModels()}
+                    disabled={loadingModels}
+                    className="cursor-pointer text-xs font-medium text-brand-ink hover:underline disabled:opacity-50"
+                  >
+                    {loadingModels ? 'Đang tải...' : 'Tải danh sách model'}
+                  </button>
+                )}
+              </div>
+              <input
+                id="ai-model"
+                list="gv-star-ai-models"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                onBlur={handleSaveAi}
+                placeholder={DEFAULT_AI_MODELS[provider]}
+                className="mt-1.5 min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 font-mono text-sm text-ink"
+              />
+              <datalist id="gv-star-ai-models">
+                {modelOptions.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="ai-key" className="block text-sm font-medium text-ink">
+              API Key ({provider === 'gemini' ? 'Gemini' : 'Claude'})
+            </label>
+            <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <input
+                  id="ai-key"
+                  type={showKey ? 'text' : 'password'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={provider === 'gemini' ? 'AIza...' : 'sk-ant-...'}
+                  className="min-h-11 w-full rounded-md border border-line-strong bg-surface pr-12 pl-3 font-mono text-sm text-ink"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-label={showKey ? 'Ẩn API key' : 'Hiện API key'}
+                  className="absolute top-0 right-0 flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-ink-muted hover:text-ink"
+                >
+                  {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" onClick={handleSaveAi}>
+                  Lưu khóa
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleTestAi()}
+                  disabled={testingAi || !apiKey.trim()}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {testingAi ? 'Đang kiểm tra...' : 'Kiểm tra kết nối'}
+                </Button>
+                {apiKey && (
+                  <Button variant="danger" onClick={handleClearKey}>
+                    <Trash2 className="h-4 w-4" />
+                    Xóa
+                  </Button>
+                )}
+              </div>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              Bảo mật: API key chỉ lưu trong trình duyệt trên máy này, gửi trực tiếp tới{' '}
+              {provider === 'gemini' ? 'Google Gemini' : 'Anthropic Claude'} khi bạn yêu cầu, và{' '}
+              <strong className="font-medium text-ink-secondary">
+                không bao giờ được đưa vào tệp sao lưu JSON
+              </strong>
+              .
+            </p>
+            {aiStatusMsg && (
+              <div
+                className={`mt-3 rounded-md border px-3.5 py-2.5 text-sm ${
+                  aiStatusMsg.tone === 'ok'
+                    ? 'border-ok/40 bg-ok-soft text-ok'
+                    : 'border-danger/40 bg-danger-soft text-danger'
+                }`}
+              >
+                {aiStatusMsg.text}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 2. Shared Classes */}
+        <section aria-labelledby="sec-classes" className="border-b border-line pb-8">
+          <div id="sec-classes">
+            <ClassManager onClassesChange={() => void loadSummary()} />
+          </div>
+        </section>
+
+        {/* 3. Appearance */}
+        <section aria-labelledby="sec-theme" className="border-b border-line pb-8">
+          <h2 id="sec-theme" className="text-lg font-semibold text-ink">
+            Giao diện
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            GV Star luôn mặc định nền sáng dễ đọc. Bạn có thể chuyển sang nền tối nếu làm việc ban đêm.
+          </p>
+          <div className="mt-4 grid max-w-md grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors ${
+                theme === 'light'
+                  ? 'border-brand bg-brand-soft text-brand-ink'
+                  : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-subtle'
+              }`}
+            >
+              <Sun className="h-4 w-4" />
+              Giao diện sáng
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors ${
+                theme === 'dark'
+                  ? 'border-brand bg-brand-soft text-brand-ink'
+                  : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-subtle'
+              }`}
+            >
+              <Moon className="h-4 w-4" />
+              Giao diện tối
+            </button>
+          </div>
+        </section>
+
+        {/* 4. Data Backup & Wipe */}
+        <section aria-labelledby="sec-data" className="border-b border-line pb-8">
+          <h2 id="sec-data" className="text-lg font-semibold text-ink">
+            Dữ liệu trên thiết bị
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            Sao lưu danh sách lớp, đề kiểm tra, kết quả chấm điểm và thông tin tài liệu sang tệp JSON
+            để chuyển sang máy khác (tệp sao lưu không chứa API key).
+          </p>
+
+          {summary && (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="rounded-md border border-line bg-surface-subtle px-3.5 py-3">
+                <p className="text-xs text-ink-muted">Lớp học</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-ink tabular-nums">
+                  {summary.classes}
+                </p>
+              </div>
+              <div className="rounded-md border border-line bg-surface-subtle px-3.5 py-3">
+                <p className="text-xs text-ink-muted">Đề kiểm tra</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-ink tabular-nums">
+                  {summary.exams}
+                </p>
+              </div>
+              <div className="rounded-md border border-line bg-surface-subtle px-3.5 py-3">
+                <p className="text-xs text-ink-muted">Bài đã chấm</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-ink tabular-nums">
+                  {summary.papers}
+                </p>
+              </div>
+              <div className="rounded-md border border-line bg-surface-subtle px-3.5 py-3">
+                <p className="text-xs text-ink-muted">Tài liệu scan</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-ink tabular-nums">
+                  {summary.scanDocs}
+                </p>
+              </div>
+              <div className="col-span-2 rounded-md border border-line bg-surface-subtle px-3.5 py-3 sm:col-span-1">
+                <p className="text-xs text-ink-muted">Bộ nhớ dùng</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
+                  {formatBytes(summary.usageBytes)}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => void handleBackup()}>
+              <Download className="h-4 w-4" />
+              Sao lưu dữ liệu (JSON)
+            </Button>
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => void handleRestoreFile(e)}
+              className="hidden"
+            />
+            <Button
+              variant="secondary"
+              onClick={() => restoreInputRef.current?.click()}
+            >
+              <Upload className="h-4 w-4" />
+              Khôi phục từ tệp JSON
+            </Button>
+            <Button variant="danger" onClick={() => setWipeOpen(true)}>
+              <ShieldAlert className="h-4 w-4" />
+              Xóa toàn bộ dữ liệu
+            </Button>
+          </div>
+        </section>
+
+        {/* 5. App Info, PWA & Licenses */}
+        <section aria-labelledby="sec-info">
+          <div className="flex items-center gap-2">
+            <Info className="h-5 w-5 text-brand-ink" />
+            <h2 id="sec-info" className="text-lg font-semibold text-ink">
+              Thông tin ứng dụng
+            </h2>
+          </div>
+
+          <div className="mt-4 rounded-md border border-line bg-surface-subtle p-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={SITE_CONFIG.logo}
+                  alt={SITE_CONFIG.name}
+                  width={36}
+                  height={36}
+                  className="h-9 w-9"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-ink">
+                    {SITE_CONFIG.name}{' '}
+                    <span className="font-mono text-xs font-normal text-ink-muted">
+                      v{SITE_CONFIG.version}
+                    </span>
+                  </p>
+                  <p className="text-xs text-ink-muted">
+                    Ứng dụng web chạy cục bộ (PWA) — hoạt động cả khi ngoại tuyến.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {needRefresh ? (
+                  <Button variant="primary" size="sm" onClick={() => void applyUpdate()}>
+                    <RefreshCw className="h-4 w-4" />
+                    Cập nhật ngay
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleCheckUpdate()}
+                    disabled={checkingUpdate}
+                  >
+                    <RefreshCw className={`h-4 w-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                    {checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra bản cập nhật'}
+                  </Button>
+                )}
+                {!isStandalone && (
+                  <Button
+                    variant={canInstall ? 'primary' : 'secondary'}
+                    size="sm"
+                    onClick={() => void handleInstallPwa()}
+                  >
+                    <Smartphone className="h-4 w-4" />
+                    Cài đặt lên máy
+                  </Button>
+                )}
+              </div>
+            </div>
+            {isStandalone && (
+              <p className="mt-3 text-xs text-ok">
+                Ứng dụng đang chạy ở chế độ cài đặt độc lập trên thiết bị.
+              </p>
+            )}
+          </div>
+
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold text-ink">Giấy phép mã nguồn mở</h3>
+            <ul className="mt-2 divide-y divide-line rounded-md border border-line bg-surface text-sm">
+              {OPEN_SOURCE_LICENSES.map((item) => (
+                <li
+                  key={item.name}
+                  className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="font-medium text-ink">{item.name}</p>
+                    <p className="text-xs text-ink-muted">{item.note}</p>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs text-ink-secondary">
+                    {item.license}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <ConfirmDialog
+        open={wipeOpen}
+        title="Xóa toàn bộ dữ liệu trên máy?"
+        message={
+          'Thao tác này sẽ xóa vĩnh viễn toàn bộ danh sách lớp, đề kiểm tra, bài chấm, ảnh bài làm, tài liệu scan và khóa API trên trình duyệt này.\n\nBạn nên tải tệp sao lưu JSON trước khi tiếp tục.'
+        }
+        confirmLabel="Xóa vĩnh viễn"
+        danger
+        busy={wiping}
+        onConfirm={() => void handleWipeAll()}
+        onCancel={() => setWipeOpen(false)}
+      />
+    </div>
+  );
+}
