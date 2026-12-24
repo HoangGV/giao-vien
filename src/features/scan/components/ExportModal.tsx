@@ -9,7 +9,10 @@ import {
 import { runPageOcr } from '../services/ocr';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../hooks/useToast';
+import { GoogleDriveLogo, useGoogleAuth } from '../../../hooks/useGoogleAuth';
+import { ensureGvStarFolder, uploadBlobToDrive } from '../../../lib/google/driveApi';
 
 interface ExportModalProps {
   open: boolean;
@@ -26,6 +29,7 @@ const QUALITY_PRESETS = [
 
 export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
   const { showToast } = useToast();
+  const { accessToken, openConnectModal, handleDriveError } = useGoogleAuth();
   const [format, setFormat] = useState<'pdf' | 'jpg' | 'zip' | 'txt'>('pdf');
   const [size, setSize] = useState<'a4' | 'letter' | 'fit'>('a4');
   const [qualityId, setQualityId] = useState<'small' | 'balanced' | 'high'>('balanced');
@@ -34,12 +38,43 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
+  const [confirmDriveOpen, setConfirmDriveOpen] = useState(false);
+  const [pendingDriveToken, setPendingDriveToken] = useState<string | null>(null);
 
   if (!doc) return null;
 
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-  const runExport = async (mode: 'download' | 'share') => {
+  const formatLabel =
+    format === 'pdf'
+      ? 'PDF'
+      : format === 'jpg'
+        ? 'Ảnh JPG'
+        : format === 'zip'
+          ? 'Gói ZIP'
+          : 'Văn bản OCR (.txt)';
+
+  const requestSaveToDrive = () => {
+    if (!pages.length) {
+      showToast('Tài liệu chưa có trang nào để xuất.', 'warning');
+      return;
+    }
+    if (!accessToken) {
+      openConnectModal({
+        reason:
+          'Đăng nhập Google để lưu tệp scan trực tiếp vào thư mục "GV Star / Scan tài liệu" trên Google Drive.',
+        onConnected: (newToken) => {
+          setPendingDriveToken(newToken);
+          setConfirmDriveOpen(true);
+        },
+      });
+      return;
+    }
+    setPendingDriveToken(accessToken);
+    setConfirmDriveOpen(true);
+  };
+
+  const runExport = async (mode: 'download' | 'share' | 'drive', driveToken?: string) => {
     if (!pages.length) {
       showToast('Tài liệu chưa có trang nào để xuất.', 'warning');
       return;
@@ -51,6 +86,7 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
     try {
       const title = doc.name.trim() || 'GV-Star-Scan';
       const prefs = await getScanPrefs();
+      let generatedFiles: Array<{ blob: Blob; name: string; type: string }> = [];
 
       if (format === 'txt') {
         const blocks: string[] = [];
@@ -58,65 +94,99 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
           setStatusText(`Đang nhận dạng chữ trang ${i + 1}/${pages.length}...`);
           const res = await runPageOcr(pages[i], prefs.ocrLang);
           blocks.push(`--- Trang ${i + 1} ---\n${res.text}`);
-          setProgress((i + 1) / pages.length);
+          setProgress(((i + 1) / pages.length) * (mode === 'drive' ? 0.75 : 1));
         }
         const blob = new Blob([blocks.join('\n\n')], { type: 'text/plain;charset=utf-8' });
-        const fileName = `${title}.txt`;
-        if (mode === 'share' && canShare) {
-          const f = new File([blob], fileName, { type: 'text/plain' });
-          await navigator.share({ files: [f], title });
-        } else {
-          triggerBlobDownload(blob, fileName);
+        generatedFiles = [{ blob, name: `${title}.txt`, type: 'text/plain' }];
+      } else {
+        if (format === 'pdf' && searchable) {
+          for (let i = 0; i < pages.length; i++) {
+            if (!pages[i].ocrWords) {
+              setStatusText(`Đang nhận dạng chữ trang ${i + 1}/${pages.length} để nhúng vào PDF...`);
+              await runPageOcr(pages[i], prefs.ocrLang);
+            }
+            setProgress(((i + 1) / pages.length) * 0.5);
+          }
         }
-        showToast('Đã xuất văn bản OCR (.txt).', 'success');
+
+        const preset = QUALITY_PRESETS.find((p) => p.id === qualityId) || QUALITY_PRESETS[1];
+        setStatusText('Đang tạo tệp xuất...');
+        const exportScale = mode === 'drive' ? 0.75 : 1;
+        generatedFiles = await exportScanPages(
+          pages.map((p) => p.id),
+          {
+            format,
+            title,
+            size,
+            quality: { side: preset.side, q: preset.q },
+            searchable: format === 'pdf' && searchable,
+            split: format === 'pdf' ? splitPages : 0,
+          },
+          (ratio) =>
+            setProgress(
+              searchable && format === 'pdf'
+                ? (0.5 + ratio * 0.5) * exportScale
+                : ratio * exportScale
+            )
+        );
+      }
+
+      if (mode === 'drive') {
+        const token = driveToken || accessToken;
+        if (!token) {
+          showToast('Vui lòng đăng nhập Google trước khi lưu lên Drive.', 'warning');
+          return;
+        }
+        setStatusText('Đang kết nối thư mục GV Star trên Google Drive...');
+        const folderId = await ensureGvStarFolder(token, 'Scan tài liệu');
+        for (let i = 0; i < generatedFiles.length; i++) {
+          const f = generatedFiles[i];
+          setStatusText(
+            generatedFiles.length > 1
+              ? `Đang tải lên Google Drive (${i + 1}/${generatedFiles.length}): ${f.name}`
+              : `Đang tải lên Google Drive: ${f.name}`
+          );
+          await uploadBlobToDrive(token, {
+            blob: f.blob,
+            name: f.name,
+            mimeType: f.type,
+            folderId,
+          });
+          setProgress(0.75 + ((i + 1) / generatedFiles.length) * 0.25);
+        }
+        showToast(
+          generatedFiles.length > 1
+            ? `Đã lưu ${generatedFiles.length} tệp vào Google Drive (GV Star / Scan tài liệu).`
+            : `Đã lưu "${generatedFiles[0]?.name || ''}" vào Google Drive (GV Star / Scan tài liệu).`,
+          'success'
+        );
         onClose();
         return;
       }
 
-      if (format === 'pdf' && searchable) {
-        for (let i = 0; i < pages.length; i++) {
-          if (!pages[i].ocrWords) {
-            setStatusText(`Đang nhận dạng chữ trang ${i + 1}/${pages.length} để nhúng vào PDF...`);
-            await runPageOcr(pages[i], prefs.ocrLang);
-          }
-          setProgress(((i + 1) / pages.length) * 0.6);
-        }
-      }
-
-      const preset = QUALITY_PRESETS.find((p) => p.id === qualityId) || QUALITY_PRESETS[1];
-      setStatusText('Đang tạo tệp xuất...');
-      const files = await exportScanPages(
-        pages.map((p) => p.id),
-        {
-          format,
-          title,
-          size,
-          quality: { side: preset.side, q: preset.q },
-          searchable: format === 'pdf' && searchable,
-          split: format === 'pdf' ? splitPages : 0,
-        },
-        (ratio) => setProgress(searchable && format === 'pdf' ? 0.6 + ratio * 0.4 : ratio)
-      );
-
       if (mode === 'share' && canShare) {
-        const shareFiles = files.map((f) => new File([f.blob], f.name, { type: f.type }));
+        const shareFiles = generatedFiles.map((f) => new File([f.blob], f.name, { type: f.type }));
         await navigator.share({ files: shareFiles, title });
       } else {
-        for (const f of files) {
+        for (const f of generatedFiles) {
           triggerBlobDownload(f.blob, f.name);
         }
       }
 
       showToast(
-        files.length > 1
-          ? `Đã xuất ${files.length} tệp thành công.`
-          : `Đã xuất tệp ${files[0]?.name || ''}.`,
+        generatedFiles.length > 1
+          ? `Đã xuất ${generatedFiles.length} tệp thành công.`
+          : `Đã xuất tệp ${generatedFiles[0]?.name || ''}.`,
         'success'
       );
       onClose();
     } catch (e: unknown) {
       if (e instanceof Error && e.name === 'AbortError') return;
-      showToast(e instanceof Error ? e.message : 'Không thể xuất tệp.', 'error');
+      if (mode === 'drive') {
+        showToast(handleDriveError(e), 'error');
+      } else {
+        showToast(e instanceof Error ? e.message : 'Không thể xuất tệp.', 'error');
+      }
     } finally {
       setBusy(false);
       setStatusText('');
@@ -125,6 +195,7 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
   };
 
   return (
+    <>
     <Modal
       open={open}
       onClose={busy ? () => {} : onClose}
@@ -142,9 +213,13 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
               Chia sẻ
             </Button>
           )}
+          <Button variant="secondary" onClick={requestSaveToDrive} disabled={busy}>
+            <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+            Lưu lên Drive
+          </Button>
           <Button variant="primary" onClick={() => void runExport('download')} disabled={busy}>
             <Download className="h-4 w-4" />
-            {busy ? 'Đang xuất...' : 'Tải xuống'}
+            {busy ? 'Đang xử lý...' : 'Tải xuống'}
           </Button>
         </>
       }
@@ -271,5 +346,24 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
         )}
       </div>
     </Modal>
+
+    <ConfirmDialog
+      open={confirmDriveOpen}
+      title="Lưu tài liệu lên Google Drive?"
+      message={`GV Star sẽ đóng gói "${doc.name}" (${pages.length} trang, định dạng ${formatLabel}) và tải lên thư mục "GV Star / Scan tài liệu" trong Google Drive của bạn.`}
+      confirmLabel="Lưu lên Drive"
+      busy={busy}
+      onConfirm={() => {
+        const tok = pendingDriveToken || accessToken || undefined;
+        setConfirmDriveOpen(false);
+        setPendingDriveToken(null);
+        void runExport('drive', tok);
+      }}
+      onCancel={() => {
+        setConfirmDriveOpen(false);
+        setPendingDriveToken(null);
+      }}
+    />
+    </>
   );
 }

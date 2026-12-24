@@ -56,6 +56,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../hooks/useToast';
+import { GoogleDriveLogo, useGoogleAuth } from '../../hooks/useGoogleAuth';
+import { downloadDriveFileAsFile, pickDriveFiles } from '../../lib/google/driveApi';
 
 function PageThumb({ pageId, alt }: { pageId: string; alt: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -90,6 +92,7 @@ function PageThumb({ pageId, alt }: { pageId: string; alt: string }) {
 
 export default function ScanPage() {
   const { showToast } = useToast();
+  const { accessToken, openConnectModal, handleDriveError } = useGoogleAuth();
   const [docs, setDocs] = useState<ScanDocRecord[]>([]);
   const [allPagesIndex, setAllPagesIndex] = useState<Record<string, string>>({});
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
@@ -216,6 +219,48 @@ export default function ScanPage() {
     } finally {
       setIngesting(false);
       setIngestStatus('');
+    }
+  };
+
+  const handleImportFromDrive = async (tokenOverride?: string) => {
+    const token = tokenOverride || accessToken;
+    if (!token) {
+      openConnectModal({
+        reason:
+          'Đăng nhập Google để chọn ảnh hoặc tệp PDF từ Google Drive đưa thẳng vào Scan tài liệu.',
+        onConnected: (newToken) => {
+          void handleImportFromDrive(newToken);
+        },
+      });
+      return;
+    }
+
+    try {
+      const picked = await pickDriveFiles(token, {
+        mimeTypes:
+          'image/jpeg,image/png,image/webp,image/heic,image/heif,image/tiff,application/pdf',
+        multiSelect: true,
+        title: 'Chọn ảnh hoặc PDF từ Google Drive',
+      });
+      if (!picked.length) return;
+
+      setIngesting(true);
+      const downloaded: File[] = [];
+      for (let i = 0; i < picked.length; i++) {
+        setIngestStatus(`Đang tải từ Google Drive (${i + 1}/${picked.length}): ${picked[i].name}`);
+        const file = await downloadDriveFileAsFile(token, picked[i]);
+        downloaded.push(file);
+      }
+      setIngesting(false);
+      setIngestStatus('');
+
+      if (downloaded.length > 0) {
+        await handleAddFiles(downloaded);
+      }
+    } catch (err) {
+      setIngesting(false);
+      setIngestStatus('');
+      showToast(handleDriveError(err), 'error');
     }
   };
 
@@ -412,7 +457,7 @@ export default function ScanPage() {
             variant="primary"
             onClick={() => setCameraOpen(true)}
             disabled={ingesting}
-            className="w-full sm:order-3 sm:w-auto"
+            className="w-full sm:order-4 sm:w-auto"
           >
             <Camera className="h-4 w-4" />
             Chụp tài liệu
@@ -421,16 +466,25 @@ export default function ScanPage() {
             variant="secondary"
             onClick={() => fileInputRef.current?.click()}
             disabled={ingesting}
-            className="w-full sm:order-2 sm:w-auto"
+            className="w-full sm:order-3 sm:w-auto"
           >
             <Upload className="h-4 w-4" />
             Chọn ảnh / PDF
           </Button>
           <Button
             variant="secondary"
+            onClick={() => void handleImportFromDrive()}
+            disabled={ingesting}
+            className="w-full sm:order-2 sm:w-auto"
+          >
+            <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+            Từ Google Drive
+          </Button>
+          <Button
+            variant="secondary"
             size="sm"
             onClick={() => setPrefsOpen(true)}
-            className="col-span-2 w-full sm:order-1 sm:col-span-1 sm:w-auto"
+            className="w-full sm:order-1 sm:w-auto"
           >
             <Sliders className="h-4 w-4" />
             Tùy chọn scan
@@ -491,6 +545,10 @@ export default function ScanPage() {
                   <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
                     <Upload className="h-4 w-4" />
                     Chọn ảnh hoặc PDF
+                  </Button>
+                  <Button variant="secondary" onClick={() => void handleImportFromDrive()}>
+                    <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+                    Từ Google Drive
                   </Button>
                 </>
               }
@@ -687,6 +745,10 @@ export default function ScanPage() {
                   <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
                     <Upload className="h-4 w-4" />
                     Chọn từ máy
+                  </Button>
+                  <Button variant="secondary" onClick={() => void handleImportFromDrive()}>
+                    <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+                    Từ Google Drive
                   </Button>
                 </>
               }

@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import {
   CheckSquare,
+  LogOut,
   Menu,
   Moon,
   PanelLeftClose,
@@ -19,6 +20,12 @@ import {
   type MenuItemConfig,
 } from '../../config/site';
 import { useTheme } from '../../hooks/useTheme';
+import {
+  GoogleDriveLogo,
+  GoogleSignInButton,
+  useGoogleAuth,
+} from '../../hooks/useGoogleAuth';
+import { useToast } from '../../hooks/useToast';
 
 const SIDEBAR_STORAGE_KEY = 'gv-star:sidebar-collapsed';
 
@@ -37,7 +44,11 @@ function MenuIcon({ icon, className = 'h-5 w-5' }: { icon: MenuItemConfig['icon'
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
+  const { user, isDriveConnected, isSigningIn, signIn, signOut } = useGoogleAuth();
+  const { showToast } = useToast();
   const location = useLocation();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
@@ -45,6 +56,31 @@ export function AppShell({ children }: { children: ReactNode }) {
       return false;
     }
   });
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [accountMenuOpen]);
+
+  const handleHeaderSignIn = async () => {
+    const token = await signIn();
+    if (token) {
+      setAccountMenuOpen(false);
+      showToast('Đã kết nối tài khoản Google & Google Drive.', 'success');
+    }
+  };
+
+  const handleHeaderSignOut = async () => {
+    await signOut();
+    setAccountMenuOpen(false);
+    showToast('Đã đăng xuất tài khoản Google.', 'info');
+  };
 
   const toggleSidebar = () => {
     setCollapsed((prev) => {
@@ -206,14 +242,95 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {/* Right controls: Light / Dark toggle */}
+          {/* Right controls: Google Account + Light / Dark toggle */}
           <div className="flex items-center gap-2">
+            {!user ? (
+              <GoogleSignInButton
+                compact
+                loading={isSigningIn}
+                label="Google"
+                onClick={() => void handleHeaderSignIn()}
+                className="min-h-10 px-2.5 sm:px-3"
+              />
+            ) : (
+              <div ref={accountMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((v) => !v)}
+                  aria-expanded={accountMenuOpen}
+                  aria-label="Tài khoản Google"
+                  className="flex min-h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-left text-sm hover:bg-surface-subtle sm:max-w-[230px] sm:px-2.5"
+                >
+                  {user.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || 'Google'}
+                      referrerPolicy="no-referrer"
+                      className="h-6 w-6 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-ink">
+                      {(user.displayName || user.email || 'G').slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="hidden truncate text-xs font-medium text-ink sm:inline">
+                    {user.displayName || user.email}
+                  </span>
+                  <span
+                    title={isDriveConnected ? 'Google Drive đã kết nối' : 'Cần kết nối lại Google Drive'}
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      isDriveConnected ? 'bg-ok' : 'bg-warn'
+                    }`}
+                  />
+                </button>
+
+                {accountMenuOpen && (
+                  <div className="absolute right-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-line bg-surface-raised p-3 shadow-sm">
+                    <div className="border-b border-line pb-2.5">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {user.displayName || 'Tài khoản Google'}
+                      </p>
+                      <p className="truncate text-xs text-ink-muted">{user.email}</p>
+                      <p className="mt-1.5 flex items-center gap-1.5 text-xs">
+                        <GoogleDriveLogo className="h-3.5 w-3.5 shrink-0" />
+                        <span className={isDriveConnected ? 'text-ok font-medium' : 'text-warn font-medium'}>
+                          {isDriveConnected
+                            ? 'Google Drive đã sẵn sàng'
+                            : 'Cần cấp lại quyền Drive cho phiên này'}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-col gap-1.5">
+                      {!isDriveConnected && (
+                        <GoogleSignInButton
+                          compact
+                          loading={isSigningIn}
+                          label="Kết nối lại Google Drive"
+                          onClick={() => void handleHeaderSignIn()}
+                          className="w-full"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleHeaderSignOut()}
+                        className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-medium text-ink-secondary hover:bg-surface-subtle hover:text-danger"
+                      >
+                        <LogOut className="h-4 w-4 shrink-0" />
+                        Đăng xuất Google
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
               title={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-              className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line px-3 text-sm font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+              className="flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-line px-2.5 text-sm font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink sm:min-h-11 sm:min-w-11 sm:px-3"
             >
               {theme === 'dark' ? (
                 <>

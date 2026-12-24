@@ -6,6 +6,7 @@ import {
   EyeOff,
   Info,
   KeyRound,
+  LogOut,
   Moon,
   RefreshCw,
   ShieldAlert,
@@ -35,6 +36,11 @@ import {
 import { OPEN_SOURCE_LICENSES, SITE_CONFIG } from '../../config/site';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
+import {
+  GoogleDriveLogo,
+  GoogleSignInButton,
+  useGoogleAuth,
+} from '../../hooks/useGoogleAuth';
 import { usePwa } from '../../components/pwa/PwaProvider';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -50,6 +56,14 @@ function formatBytes(bytes: number | null): string {
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
+  const {
+    user: googleUser,
+    isDriveConnected,
+    isSigningIn,
+    authError,
+    signIn: signInGoogle,
+    signOut: signOutGoogle,
+  } = useGoogleAuth();
   const { canInstall, isStandalone, isIosSafari, needRefresh, promptInstall, checkForUpdate, applyUpdate } =
     usePwa();
 
@@ -248,6 +262,113 @@ export default function SettingsPage() {
       </header>
 
       <div className="mt-8 space-y-10">
+        {/* 0. Google Account & Google Drive */}
+        <section aria-labelledby="sec-google" className="border-b border-line pb-8">
+          <div className="flex items-center gap-2">
+            <GoogleDriveLogo className="h-5 w-5 shrink-0" />
+            <h2 id="sec-google" className="text-lg font-semibold text-ink">
+              Tài khoản Google &amp; Google Drive
+            </h2>
+          </div>
+          <p className="mt-1 text-sm text-ink-muted">
+            Đăng nhập bằng Google để lấy ảnh bài làm học sinh từ Google Drive vào Scan / Chấm phiếu và
+            lưu kết quả xuất ra (PDF, Excel, JPG) trực tiếp vào thư mục <strong>GV Star</strong> trên Drive.
+          </p>
+
+          <div className="mt-4 rounded-md border border-line bg-surface-subtle p-4">
+            {!googleUser ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm text-ink-secondary">
+                  <p className="font-medium text-ink">Chưa kết nối tài khoản Google</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    Không bắt buộc — mọi tính năng Scan &amp; Chấm phiếu vẫn hoạt động ngoại tuyến trên máy.
+                  </p>
+                </div>
+                <GoogleSignInButton
+                  loading={isSigningIn}
+                  onClick={async () => {
+                    const token = await signInGoogle();
+                    if (token) {
+                      showToast('Đã đăng nhập Google và kết nối Google Drive.', 'success');
+                    }
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  {googleUser.photoURL ? (
+                    <img
+                      src={googleUser.photoURL}
+                      alt={googleUser.displayName || 'Google'}
+                      referrerPolicy="no-referrer"
+                      className="h-10 w-10 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand-ink">
+                      {(googleUser.displayName || googleUser.email || 'G').slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">
+                      {googleUser.displayName || 'Tài khoản Google'}
+                    </p>
+                    <p className="truncate text-xs text-ink-muted">{googleUser.email}</p>
+                    <p
+                      className={`mt-0.5 text-xs font-medium ${
+                        isDriveConnected ? 'text-ok' : 'text-warn'
+                      }`}
+                    >
+                      {isDriveConnected
+                        ? 'Google Drive đang kết nối trong phiên này'
+                        : 'Chưa có quyền Drive cho phiên hiện tại — bấm kết nối lại'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isDriveConnected && (
+                    <GoogleSignInButton
+                      compact
+                      loading={isSigningIn}
+                      label="Kết nối lại Drive"
+                      onClick={async () => {
+                        const token = await signInGoogle();
+                        if (token) {
+                          showToast('Đã kết nối lại Google Drive.', 'success');
+                        }
+                      }}
+                    />
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={async () => {
+                      await signOutGoogle();
+                      showToast('Đã đăng xuất tài khoản Google.', 'info');
+                    }}
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Đăng xuất
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {authError && (
+              <p className="mt-3 rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
+                {authError}
+              </p>
+            )}
+          </div>
+
+          <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
+            Quyền riêng tư: GV Star chỉ sử dụng phạm vi tối thiểu (<code className="font-mono">drive.file</code> &amp;{' '}
+            <code className="font-mono">drive.metadata.readonly</code>), chỉ đọc tệp do bạn tự chọn qua Google Picker
+            và chỉ ghi vào thư mục <strong>GV Star</strong>. Mã truy cập chỉ giữ tạm trong bộ nhớ trình duyệt và không lưu vào ổ cứng.
+          </p>
+        </section>
+
         {/* 1. AI Configuration */}
         <section aria-labelledby="sec-ai" className="border-b border-line pb-8">
           <div className="flex items-center gap-2">

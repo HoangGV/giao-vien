@@ -26,6 +26,13 @@ import { Modal } from '../../components/ui/Modal';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useToast } from '../../hooks/useToast';
+import { GoogleDriveLogo, useGoogleAuth } from '../../hooks/useGoogleAuth';
+import {
+  downloadDriveFileAsFile,
+  ensureGvStarFolder,
+  pickDriveFiles,
+  uploadBlobToDrive,
+} from '../../lib/google/driveApi';
 import { hasAiKey, type AiError } from '../../lib/ai';
 import { ClassManager } from '../classes/ClassManager';
 import * as C from './core/core';
@@ -75,6 +82,7 @@ const STEPS: Array<{ id: StepId; label: string; short: string }> = [
 
 export default function GradingPage() {
   const { showToast } = useToast();
+  const { accessToken, openConnectModal, handleDriveError } = useGoogleAuth();
   const [step, setStep] = useState<StepId>(1);
   const [loading, setLoading] = useState(true);
 
@@ -104,6 +112,9 @@ export default function GradingPage() {
 
   // Export state
   const [exportMsg, setExportMsg] = useState('');
+  const [driveSaveOpen, setDriveSaveOpen] = useState(false);
+  const [driveSaveKind, setDriveSaveKind] = useState<'pdf' | 'xlsx' | 'detail'>('xlsx');
+  const [driveSaveToken, setDriveSaveToken] = useState<string | null>(null);
 
   // AI Essay Queue state
   const [aiQueueRunning, setAiQueueRunning] = useState(false);
@@ -263,7 +274,7 @@ export default function GradingPage() {
   }
 
   // ---- Batch scanning & instant capture ----
-  async function handleQuickCapture(files: FileList | null) {
+  async function handleQuickCapture(files: FileList | File[] | null) {
     if (!files || !files.length || !selectedExam) return;
     const list = Array.from(files).sort(
       (a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name, 'vi', { numeric: true })
@@ -298,6 +309,47 @@ export default function GradingPage() {
       setScanningText('');
       if (cameraInputRef.current) cameraInputRef.current.value = '';
       if (multiFileInputRef.current) multiFileInputRef.current.value = '';
+    }
+  }
+
+  async function handleImportSheetsFromDrive(tokenOverride?: string) {
+    if (!selectedExam) return;
+    const token = tokenOverride || accessToken;
+    if (!token) {
+      openConnectModal({
+        reason:
+          'Đăng nhập Google để chọn ảnh phiếu làm bài của học sinh từ Google Drive đưa thẳng vào chấm OMR.',
+        onConnected: (newToken) => {
+          void handleImportSheetsFromDrive(newToken);
+        },
+      });
+      return;
+    }
+
+    try {
+      const picked = await pickDriveFiles(token, {
+        mimeTypes: 'image/jpeg,image/png,image/webp',
+        multiSelect: true,
+        title: 'Chọn ảnh phiếu bài làm từ Google Drive',
+      });
+      if (!picked.length) return;
+
+      const downloaded: File[] = [];
+      for (let i = 0; i < picked.length; i++) {
+        setScanningText(
+          `Đang tải ảnh phiếu từ Google Drive (${i + 1}/${picked.length}): ${picked[i].name}`
+        );
+        const file = await downloadDriveFileAsFile(token, picked[i]);
+        downloaded.push(file);
+      }
+      setScanningText('');
+
+      if (downloaded.length > 0) {
+        await handleQuickCapture(downloaded);
+      }
+    } catch (err) {
+      setScanningText('');
+      showToast(handleDriveError(err), 'error');
     }
   }
 
@@ -491,6 +543,83 @@ export default function GradingPage() {
       showToast(msg || 'Không xuất được tệp.', 'error');
     } finally {
       setExportMsg('');
+    }
+  }
+
+  function requestSaveGradingToDrive() {
+    if (!selectedExam || filteredPapers.length === 0) return;
+    if (!accessToken) {
+      openConnectModal({
+        reason:
+          'Đăng nhập Google để lưu bảng điểm PDF, Excel hoặc bài làm chi tiết vào thư mục "GV Star / Chấm phiếu" trên Google Drive.',
+        onConnected: (newToken) => {
+          setDriveSaveToken(newToken);
+          setDriveSaveOpen(true);
+        },
+      });
+      return;
+    }
+    setDriveSaveToken(accessToken);
+    setDriveSaveOpen(true);
+  }
+
+  async function confirmSaveGradingToDrive() {
+    if (!selectedExam) return;
+    const token = driveSaveToken || accessToken;
+    if (!token) {
+      showToast('Vui lòng đăng nhập Google trước khi lưu lên Drive.', 'warning');
+      return;
+    }
+    setDriveSaveOpen(false);
+    setExportMsg(
+      driveSaveKind === 'detail'
+        ? 'Đang tạo PDF chi tiết bài làm để lưu lên Google Drive...'
+        : driveSaveKind === 'xlsx'
+          ? 'Đang tạo bảng điểm Excel để lưu lên Google Drive...'
+          : 'Đang tạo bảng điểm PDF để lưu lên Google Drive...'
+    );
+    try {
+      let fname = '';
+      let blob: Blob;
+      if (driveSaveKind === 'pdf') {
+        [fname, blob] = await exportClassPDF({
+          exam: selectedExam,
+          cls: selectedClass,
+          papers: filteredPapers,
+          cfg,
+        });
+      } else if (driveSaveKind === 'xlsx') {
+        [fname, blob] = await exportClassXLSX({
+          exam: selectedExam,
+          cls: selectedClass,
+          papers: filteredPapers,
+          cfg,
+        });
+      } else {
+        [fname, blob] = await exportDetailPDF({
+          exam: selectedExam,
+          cls: selectedClass,
+          papers: filteredPapers,
+          cfg,
+          getPhoto: getGradePhoto,
+          onStep: (i, n) => setExportMsg(`Đang xuất bài chi tiết ${i}/${n}...`),
+        });
+      }
+
+      setExportMsg(`Đang tải "${fname}" lên Google Drive (GV Star / Chấm phiếu)...`);
+      const folderId = await ensureGvStarFolder(token, 'Chấm phiếu');
+      await uploadBlobToDrive(token, {
+        blob,
+        name: fname,
+        mimeType: blob.type || undefined,
+        folderId,
+      });
+      showToast(`Đã lưu "${fname}" vào Google Drive (GV Star / Chấm phiếu).`, 'success');
+    } catch (err) {
+      showToast(handleDriveError(err), 'error');
+    } finally {
+      setExportMsg('');
+      setDriveSaveToken(null);
     }
   }
 
@@ -829,6 +958,14 @@ export default function GradingPage() {
               </Button>
               <Button
                 variant="secondary"
+                onClick={() => void handleImportSheetsFromDrive()}
+                disabled={Boolean(scanningText)}
+              >
+                <GoogleDriveLogo className="w-4 h-4 shrink-0" />
+                Lấy từ Google Drive
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => setLooseModalOpen(true)}
                 disabled={Boolean(scanningText)}
               >
@@ -1032,6 +1169,14 @@ export default function GradingPage() {
               >
                 <Table2 className="w-4 h-4" />
                 Xuất PDF từng em
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={Boolean(exportMsg) || filteredPapers.length === 0}
+                onClick={requestSaveGradingToDrive}
+              >
+                <GoogleDriveLogo className="w-4 h-4 shrink-0" />
+                Lưu lên Drive
               </Button>
             </div>
           </div>
@@ -1513,6 +1658,72 @@ export default function GradingPage() {
               </div>
             </div>
           </label>
+        </div>
+      </Modal>
+
+      {/* Save Grading Report to Google Drive Confirmation Modal */}
+      <Modal
+        open={driveSaveOpen}
+        onClose={() => {
+          setDriveSaveOpen(false);
+          setDriveSaveToken(null);
+        }}
+        title="Lưu kết quả chấm lên Google Drive"
+        description={`Tệp sẽ được tải lên thư mục "GV Star / Chấm phiếu" trên Google Drive của bạn.`}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDriveSaveOpen(false);
+                setDriveSaveToken(null);
+              }}
+            >
+              Hủy
+            </Button>
+            <Button variant="primary" onClick={() => void confirmSaveGradingToDrive()}>
+              <GoogleDriveLogo className="w-4 h-4 shrink-0" />
+              Xác nhận lưu lên Drive
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-[var(--color-muted)]">
+            Chọn loại báo cáo cho bài kiểm tra <strong>{selectedExam?.name}</strong> (
+            {selectedClass ? `Lớp ${selectedClass.name}` : 'Chấm nhanh'}):
+          </p>
+          <div className="space-y-2">
+            {(
+              [
+                ['xlsx', 'Bảng điểm Excel (.xlsx)', 'Phù hợp nhập sổ điểm điện tử và tổng hợp theo lớp.'],
+                ['pdf', 'Bảng điểm PDF', 'Định dạng sẵn bảng điểm và thống kê để in hoặc gửi phụ huynh.'],
+                ['detail', 'PDF bài làm chi tiết từng em', 'Kèm ảnh phiếu đã chấm và nhận xét chi tiết của từng học sinh.'],
+              ] as const
+            ).map(([id, title, desc]) => (
+              <label
+                key={id}
+                className={`flex cursor-pointer items-start gap-3 rounded-[var(--radius-sm)] border p-3 transition-colors ${
+                  driveSaveKind === id
+                    ? 'border-[var(--color-brand)] bg-[var(--color-brand-soft)]'
+                    : 'border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-subtle)]'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="drive-save-kind"
+                  checked={driveSaveKind === id}
+                  onChange={() => setDriveSaveKind(id)}
+                  className="mt-1 h-4 w-4 accent-[var(--color-brand)]"
+                />
+                <span className="text-sm">
+                  <strong className="block font-medium">{title}</strong>
+                  <span className="text-xs text-[var(--color-muted)]">{desc}</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </div>
       </Modal>
     </div>
