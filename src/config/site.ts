@@ -20,7 +20,7 @@ export const SITE_CONFIG = {
   version: '1.0.0',
   description:
     'Bộ công cụ chạy trực tiếp trên trình duyệt dành cho giáo viên: scan tài liệu thành PDF sắc nét và chấm phiếu trắc nghiệm, đúng sai, tự luận.',
-  url: 'https://YOUR-DOMAIN',
+  url: 'https://gv.ndh.io.vn',
   ogImage: '/ndh-gv-star.webp',
   logo: '/icon.svg',
   storagePrefix: 'gv-star',
