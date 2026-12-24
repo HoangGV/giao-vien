@@ -1,11 +1,9 @@
 {
-  "projectId": "maximal-totality-23zd3",
-  "appId": "1:17272300880:web:27ba72a4278e2bd3bb3855",
-  "apiKey": "AIzaSyBC34nyDihDRmBH2N9m9leC-mV6MFMIG8k",
-  "authDomain": "maximal-totality-23zd3.firebaseapp.com",
-  "storageBucket": "maximal-totality-23zd3.firebasestorage.app",
-  "messagingSenderId": "17272300880",
-  "measurementId": "",
-  "oAuthClientId": "17272300880-qlhpinre53jrs79d4at19a17mj2bng4t.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "ndhiovn",
+  "appId": "1:894784197377:web:ebd80954fd63b02916c100",
+  "apiKey": "AIzaSyA6T5yxYoMbHL5Rt9vy1kuWWlSDDiVwsvQ",
+  "authDomain": "ndhiovn.firebaseapp.com",
+  "databaseURL": "https://ndhiovn-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "storageBucket": "ndhiovn.firebasestorage.app",
+  "messagingSenderId": "894784197377"
 }
