@@ -8,6 +8,7 @@ const ScanPage = lazy(() => import('../features/scan/ScanPage'));
 const GradingPage = lazy(() => import('../features/grading/GradingPage'));
 const RandomPickerPage = lazy(() => import('../features/random-picker/RandomPickerPage'));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
+const PrivacyPolicyPage = lazy(() => import('../pages/PrivacyPolicyPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
 function RouteFallback() {
@@ -31,6 +32,7 @@ export function AppRouter() {
               <Route path="/cham-trac-nghiem" element={<GradingPage />} />
               <Route path="/goi-ten" element={<RandomPickerPage />} />
               <Route path="/cai-dat" element={<SettingsPage />} />
+              <Route path="/chinh-sach-bao-mat" element={<PrivacyPolicyPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>

@@ -116,6 +116,16 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-6 text-xs text-ink-muted">
+        <span>{SITE_CONFIG.name} — Bộ công cụ dành cho giáo viên</span>
+        <Link
+          to="/chinh-sach-bao-mat"
+          className="font-medium text-ink-secondary underline underline-offset-2 hover:text-brand-ink"
+        >
+          Chính sách bảo mật (Privacy Policy)
+        </Link>
+      </footer>
     </div>
   );
 }

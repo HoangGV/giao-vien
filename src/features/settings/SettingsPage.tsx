@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import {
   CheckCircle2,
   Download,
@@ -363,9 +364,17 @@ export default function SettingsPage() {
           </div>
 
           <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-            Quyền riêng tư: GV Star chỉ sử dụng phạm vi tối thiểu (<code className="font-mono">drive.file</code> &amp;{' '}
-            <code className="font-mono">drive.metadata.readonly</code>), chỉ đọc tệp do bạn tự chọn qua Google Picker
-            và chỉ ghi vào thư mục <strong>GV Star</strong>. Mã truy cập chỉ giữ tạm trong bộ nhớ trình duyệt và không lưu vào ổ cứng.
+            Quyền riêng tư: GV Star chỉ sử dụng duy nhất phạm vi không nhạy cảm{' '}
+            <code className="font-mono">drive.file</code> — chỉ đọc tệp do bạn tự chọn qua Google
+            Picker và chỉ lưu vào thư mục bạn chọn. Mã truy cập chỉ giữ tạm trong bộ nhớ phiên hiện
+            tại. Xem thêm{' '}
+            <Link
+              to="/chinh-sach-bao-mat"
+              className="font-medium text-brand-ink underline underline-offset-2"
+            >
+              Chính sách bảo mật
+            </Link>
+            .
           </p>
         </section>
 

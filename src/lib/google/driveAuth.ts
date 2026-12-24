@@ -12,7 +12,6 @@ import firebaseConfig from '../../../firebase-applet-config.json';
 
 export const GOOGLE_DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/drive.metadata.readonly',
 ] as const;
 
 let appInstance: FirebaseApp | null = null;
