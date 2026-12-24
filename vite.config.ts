@@ -78,6 +78,9 @@ export default defineConfig({
       },
     }),
   ],
+  resolve: {
+    conditions: ['onnxruntime-web-use-extern-wasm'],
+  },
   worker: {
     format: 'es',
   },
@@ -91,6 +94,6 @@ export default defineConfig({
     port: 3000,
   },
   optimizeDeps: {
-    exclude: ['onnxruntime-web', '@techstark/opencv-js'],
+    exclude: ['onnxruntime-web', 'onnxruntime-web/wasm', '@techstark/opencv-js'],
   },
 });

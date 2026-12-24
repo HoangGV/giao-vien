@@ -1,4 +1,4 @@
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/wasm';
 import { glance, locate, type CornerRunner } from '../core/locate';
 import { FILTER_FOR, guessKind, type ScanKind } from '../core/kind';
 import { outputSize, rotate90, warp } from '../core/warp';
