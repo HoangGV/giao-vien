@@ -37,7 +37,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md whitespace-nowrap transition-colors disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex max-w-full shrink-0 cursor-pointer items-center justify-center rounded-md text-center leading-snug transition-colors disabled:cursor-not-allowed [&>svg]:shrink-0 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
       {children}

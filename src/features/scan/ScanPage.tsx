@@ -22,7 +22,6 @@ import {
 import { db, type ScanDocRecord, type ScanPageRecord } from '../../lib/storage/db';
 import { FILTERS, type ScanFilterId } from './core/filters';
 import { turnMarks, type ScanMark } from './core/marks';
-import type { Quad } from './core/geometry';
 import {
   combinePagesOnA4,
   createScanDoc,
@@ -30,21 +29,26 @@ import {
   deleteScanPages,
   dropOriginalBlobs,
   duplicateScanPage,
+  finalizeCroppedItemsIntoDoc,
   getDocPages,
   getScanBlob,
   getScanPrefs,
   ingestFilesIntoDoc,
   listScanDocs,
   mergeDocsIntoTarget,
+  preloadScanWorker,
+  prepareFilesForCrop,
   renameScanDoc,
   reorderDocPages,
   reprocessPage,
   saveScanPrefs,
+  type PreparedCropItem,
   type ScanPreferences,
   DEFAULT_SCAN_PREFS,
 } from './services/scanStore';
 import type { OcrLang } from './services/ocr';
 import { CameraModal } from './components/CameraModal';
+import { PreScanCropModal } from './components/PreScanCropModal';
 import { PageEditorModal } from './components/PageEditorModal';
 import { ExportModal } from './components/ExportModal';
 import { Button } from '../../components/ui/Button';
@@ -96,9 +100,13 @@ export default function ScanPage() {
 
   // Modals & busy states
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [pendingCropItems, setPendingCropItems] = useState<PreparedCropItem[]>([]);
+  const [savingPreCrop, setSavingPreCrop] = useState(false);
+  const [savingPreCropText, setSavingPreCropText] = useState('');
   const [editingPage, setEditingPage] = useState<ScanPageRecord | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [ingesting, setIngesting] = useState(false);
+  const [ingestStatus, setIngestStatus] = useState('');
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -140,6 +148,8 @@ export default function ScanPage() {
 
   useEffect(() => {
     void refreshLibrary();
+    // Warm up ONNX corner model & WASM runtime immediately in background
+    preloadScanWorker();
   }, []);
 
   useEffect(() => {
@@ -160,25 +170,87 @@ export default function ScanPage() {
     return created.id;
   };
 
+  const clearPendingCropItems = () => {
+    setPendingCropItems((prev) => {
+      prev.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+      return [];
+    });
+  };
+
   const handleAddFiles = async (fileList: FileList | File[]) => {
     const arr = Array.from(fileList);
     if (!arr.length) return;
     setIngesting(true);
+    setIngestStatus('Đang đọc ảnh và nhận diện khung viền tờ giấy...');
     try {
-      const docId = await ensureActiveDoc();
-      const added = await ingestFilesIntoDoc(docId, arr);
-      await Promise.all([refreshLibrary(), refreshActivePages(docId)]);
-      showToast(`Đã thêm ${added.length} trang vào tài liệu.`, 'success');
+      const { cropItems, directBlobs } = await prepareFilesForCrop(arr, {
+        source: 'file',
+        onProgress: (done, total) => {
+          if (total > 1) {
+            setIngestStatus(`Đang nhận diện khung viền (${done}/${total} ảnh)...`);
+          }
+        },
+      });
+
+      // Digital PDF / SVG pages are already flat — save them directly
+      if (directBlobs.length > 0) {
+        const docId = await ensureActiveDoc();
+        const added = await ingestFilesIntoDoc(docId, directBlobs, {
+          autoCropOverride: false,
+          source: 'pdf',
+          onProgress: (done, total) =>
+            setIngestStatus(`Đang nhập trang PDF/SVG (${done}/${total})...`),
+        });
+        await Promise.all([refreshLibrary(), refreshActivePages(docId)]);
+        if (cropItems.length === 0) {
+          showToast(`Đã thêm ${added.length} trang vào tài liệu.`, 'success');
+        }
+      }
+
+      // Photos open directly in interactive Pre-Scan Crop Review before saving
+      if (cropItems.length > 0) {
+        setPendingCropItems(cropItems);
+      }
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : 'Không thể xử lý tệp ảnh này.', 'error');
     } finally {
       setIngesting(false);
+      setIngestStatus('');
     }
   };
 
-  const handleCameraCapture = async (blob: Blob, hint: Quad | null) => {
+  const handleConfirmPendingCrop = async (confirmedItems: PreparedCropItem[]) => {
+    if (!confirmedItems.length) {
+      clearPendingCropItems();
+      return;
+    }
+    setSavingPreCrop(true);
+    setSavingPreCropText(
+      confirmedItems.length > 1
+        ? `Đang xử lý & lưu (0/${confirmedItems.length} trang)...`
+        : 'Đang cắt viền, làm sạch nền và lưu trang...'
+    );
+    try {
+      const docId = await ensureActiveDoc();
+      const added = await finalizeCroppedItemsIntoDoc(docId, confirmedItems, (done, total) => {
+        if (total > 1) {
+          setSavingPreCropText(`Đang xử lý & lưu (${done}/${total} trang)...`);
+        }
+      });
+      clearPendingCropItems();
+      await Promise.all([refreshLibrary(), refreshActivePages(docId)]);
+      showToast(`Đã lưu ${added.length} trang vào kho tài liệu.`, 'success');
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : 'Không thể lưu trang scan.', 'error');
+    } finally {
+      setSavingPreCrop(false);
+      setSavingPreCropText('');
+    }
+  };
+
+  const handleConfirmCameraCropped = async (item: PreparedCropItem) => {
     const docId = await ensureActiveDoc();
-    await ingestFilesIntoDoc(docId, [blob], { hint, source: 'camera' });
+    await finalizeCroppedItemsIntoDoc(docId, [item]);
     await Promise.all([refreshLibrary(), refreshActivePages(docId)]);
   };
 
@@ -328,25 +400,40 @@ export default function ScanPage() {
       />
 
       {/* Step guide bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">Scan tài liệu</h1>
+      <div className="mb-6 flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">Scan tài liệu</h1>
           <p className="mt-1 text-sm text-ink-muted">
             1. Chụp hoặc chọn ảnh / PDF &rarr; 2. Tự cắt viền &amp; chỉnh lọc &rarr; 3. Xuất PDF, JPG, ZIP hoặc OCR.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setPrefsOpen(true)}>
-            <Sliders className="h-4 w-4" />
-            Tùy chọn scan
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <Button
+            variant="primary"
+            onClick={() => setCameraOpen(true)}
+            disabled={ingesting}
+            className="w-full sm:order-3 sm:w-auto"
+          >
+            <Camera className="h-4 w-4" />
+            Chụp tài liệu
           </Button>
-          <Button variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={ingesting}>
+          <Button
+            variant="secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={ingesting}
+            className="w-full sm:order-2 sm:w-auto"
+          >
             <Upload className="h-4 w-4" />
             Chọn ảnh / PDF
           </Button>
-          <Button variant="primary" onClick={() => setCameraOpen(true)} disabled={ingesting}>
-            <Camera className="h-4 w-4" />
-            Chụp tài liệu
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setPrefsOpen(true)}
+            className="col-span-2 w-full sm:order-1 sm:col-span-1 sm:w-auto"
+          >
+            <Sliders className="h-4 w-4" />
+            Tùy chọn scan
           </Button>
         </div>
       </div>
@@ -359,7 +446,7 @@ export default function ScanPage() {
 
       {ingesting && (
         <div className="mb-4 rounded-md border border-brand/30 bg-brand-soft px-4 py-3 text-sm font-medium text-brand-ink">
-          Đang xử lý ảnh, nhận diện viền giấy và làm sạch nền...
+          {ingestStatus || 'Đang xử lý ảnh, nhận diện viền giấy và làm sạch nền...'}
         </div>
       )}
 
@@ -409,16 +496,16 @@ export default function ScanPage() {
               }
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
               {filteredDocs.map((doc) => (
                 <div
                   key={doc.id}
-                  className="flex flex-col justify-between rounded-md border border-line bg-surface-raised p-4 transition-colors hover:border-line-strong"
+                  className="flex min-w-0 flex-col justify-between overflow-hidden rounded-md border border-line bg-surface-raised p-3.5 transition-colors hover:border-line-strong sm:p-4"
                 >
                   <button
                     type="button"
                     onClick={() => setActiveDocId(doc.id)}
-                    className="flex cursor-pointer gap-4 text-left"
+                    className="flex min-w-0 cursor-pointer gap-3 text-left sm:gap-4"
                   >
                     <div className="w-20 shrink-0">
                       {doc.pageIds[0] ? (
@@ -477,34 +564,38 @@ export default function ScanPage() {
         /* VIEW B: ACTIVE DOCUMENT WORKSPACE */
         <div className="space-y-5">
           {/* Document Header Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-subtle p-3.5">
-            <div className="flex min-w-0 items-center gap-2">
+          <div className="flex flex-col gap-3 rounded-md border border-line bg-surface-subtle p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-3.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Button size="sm" variant="secondary" onClick={() => setActiveDocId(null)}>
                 <ArrowLeft className="h-4 w-4" />
                 Tất cả bộ
               </Button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRenamingDoc(activeDoc);
-                  setRenameText(activeDoc.name);
-                }}
-                className="flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded px-2 text-left hover:bg-surface"
-                title="Bấm để đổi tên tài liệu"
-              >
-                <span className="truncate text-base font-semibold text-ink">{activeDoc.name}</span>
-                <Pencil className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-              </button>
-              <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
-                ({pages.length} trang)
-              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenamingDoc(activeDoc);
+                    setRenameText(activeDoc.name);
+                  }}
+                  className="flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded px-1.5 text-left hover:bg-surface"
+                  title="Bấm để đổi tên tài liệu"
+                >
+                  <span className="truncate text-sm font-semibold text-ink sm:text-base">
+                    {activeDoc.name}
+                  </span>
+                  <Pencil className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                </button>
+                <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
+                  ({pages.length} trang)
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {docs.length > 1 && (
                 <Button size="sm" variant="secondary" onClick={() => setMergeOpen(true)}>
                   <Merge className="h-4 w-4" />
-                  Gộp từ bộ khác
+                  Gộp bộ
                 </Button>
               )}
               <Button
@@ -516,12 +607,13 @@ export default function ScanPage() {
                 }}
               >
                 <CheckSquare className="h-4 w-4" />
-                {selectMode ? 'Hủy chọn nhiều' : 'Chọn nhiều'}
+                {selectMode ? 'Hủy chọn' : 'Chọn nhiều'}
               </Button>
               <Button
                 variant="primary"
                 disabled={pages.length === 0}
                 onClick={() => setExportOpen(true)}
+                className="flex-1 sm:flex-none"
               >
                 <Download className="h-4 w-4" />
                 Xuất PDF / Ảnh
@@ -600,23 +692,23 @@ export default function ScanPage() {
               }
             />
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {pages.map((pg, idx) => {
                 const isSelected = selectedIds.has(pg.id);
                 return (
                   <div
                     key={pg.id}
-                    className={`flex flex-col rounded-md border bg-surface-raised p-2.5 transition-colors ${
+                    className={`flex min-w-0 flex-col overflow-hidden rounded-md border bg-surface-raised p-2 transition-colors sm:p-2.5 ${
                       isSelected ? 'border-brand ring-1 ring-brand' : 'border-line'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => (selectMode ? toggleSelect(pg.id) : setEditingPage(pg))}
-                      className="relative block w-full cursor-pointer text-left"
+                      className="relative block w-full cursor-pointer overflow-hidden rounded text-left"
                     >
                       <PageThumb pageId={pg.id} alt={`Trang ${idx + 1}`} />
-                      <span className="absolute top-2 left-2 rounded bg-black/75 px-2 py-0.5 font-mono text-xs font-medium text-white tabular-nums">
+                      <span className="absolute top-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white tabular-nums sm:top-2 sm:left-2 sm:px-2 sm:text-xs">
                         {idx + 1}
                       </span>
                       {(pg.blurry || pg.cornersConf < 0.85) && (
@@ -626,65 +718,65 @@ export default function ScanPage() {
                               ? 'Ảnh hơi mờ, nên kiểm tra lại'
                               : 'Viền giấy chưa chắc chắn, bấm để kiểm tra cắt viền'
                           }
-                          className="absolute top-2 right-2 flex items-center gap-1 rounded bg-warn px-1.5 py-0.5 text-[11px] font-medium text-white"
+                          className="absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1 truncate rounded bg-warn px-1.5 py-0.5 text-[10px] font-medium text-white sm:top-2 sm:right-2 sm:bottom-auto sm:left-auto sm:text-[11px]"
                         >
-                          <AlertTriangle className="h-3 w-3" />
-                          {pg.blurry ? 'Hơi mờ' : 'Xem viền'}
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{pg.blurry ? 'Hơi mờ' : 'Xem viền'}</span>
                         </span>
                       )}
                     </button>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-1 border-t border-line pt-2">
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => void handleMovePage(idx, -1)}
-                          aria-label="Chuyển sang trái"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink disabled:opacity-30"
-                        >
-                          <ArrowLeft className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === pages.length - 1}
-                          onClick={() => void handleMovePage(idx, 1)}
-                          aria-label="Chuyển sang phải"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink disabled:opacity-30"
-                        >
-                          <ArrowRight className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => void handleRotatePageQuick(pg)}
-                          aria-label="Xoay 90 độ"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                        >
-                          <RotateCw className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDuplicatePage(pg)}
-                          aria-label="Nhân đôi trang"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                        >
-                          <CopyPlus className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteScanPages(activeDoc.id, [pg.id]);
-                            await Promise.all([refreshLibrary(), refreshActivePages(activeDoc.id)]);
-                          }}
-                          aria-label="Xóa trang"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-danger-soft hover:text-danger"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                    <div className="mt-2 grid grid-cols-5 gap-0.5 border-t border-line pt-1.5 sm:mt-2.5 sm:pt-2">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => void handleMovePage(idx, -1)}
+                        aria-label="Chuyển sang trái"
+                        title="Chuyển sang trái"
+                        className="flex h-10 w-full min-w-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink disabled:opacity-30"
+                      >
+                        <ArrowLeft className="h-4 w-4 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === pages.length - 1}
+                        onClick={() => void handleMovePage(idx, 1)}
+                        aria-label="Chuyển sang phải"
+                        title="Chuyển sang phải"
+                        className="flex h-10 w-full min-w-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink disabled:opacity-30"
+                      >
+                        <ArrowRight className="h-4 w-4 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRotatePageQuick(pg)}
+                        aria-label="Xoay 90 độ"
+                        title="Xoay 90 độ"
+                        className="flex h-10 w-full min-w-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                      >
+                        <RotateCw className="h-4 w-4 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDuplicatePage(pg)}
+                        aria-label="Nhân đôi trang"
+                        title="Nhân đôi trang"
+                        className="flex h-10 w-full min-w-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                      >
+                        <CopyPlus className="h-4 w-4 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteScanPages(activeDoc.id, [pg.id]);
+                          await Promise.all([refreshLibrary(), refreshActivePages(activeDoc.id)]);
+                        }}
+                        aria-label="Xóa trang"
+                        title="Xóa trang"
+                        className="flex h-10 w-full min-w-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:bg-danger-soft hover:text-danger"
+                      >
+                        <Trash2 className="h-4 w-4 shrink-0" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -698,7 +790,17 @@ export default function ScanPage() {
       <CameraModal
         open={cameraOpen}
         onClose={() => setCameraOpen(false)}
-        onCapture={handleCameraCapture}
+        onConfirmCropped={handleConfirmCameraCropped}
+      />
+
+      <PreScanCropModal
+        open={pendingCropItems.length > 0}
+        mode="files"
+        items={pendingCropItems}
+        saving={savingPreCrop}
+        savingText={savingPreCropText}
+        onCancel={clearPendingCropItems}
+        onConfirmDone={handleConfirmPendingCrop}
       />
 
       <PageEditorModal
@@ -811,6 +913,27 @@ export default function ScanPage() {
               className="h-5 w-5 accent-brand"
             />
           </label>
+
+          <div>
+            <label htmlFor="pref-quality" className="block text-sm font-medium text-ink">
+              Độ sắc nét trang scan
+            </label>
+            <select
+              id="pref-quality"
+              value={prefs.maxSide}
+              onChange={async (e) => {
+                const next = await saveScanPrefs({
+                  maxSide: Number(e.target.value) || 2600,
+                });
+                setPrefs(next);
+              }}
+              className="mt-1.5 min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink"
+            >
+              <option value={1800}>Nhẹ &amp; nhanh (1800 px)</option>
+              <option value={2600}>Rõ nét chuẩn A4 (2600 px — khuyên dùng)</option>
+              <option value={3200}>Siêu nét cho chữ nhỏ / đề thi (3200 px)</option>
+            </select>
+          </div>
 
           <div>
             <label htmlFor="pref-filter" className="block text-sm font-medium text-ink">

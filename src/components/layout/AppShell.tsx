@@ -65,7 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pageTitle = activeItem ? activeItem.label : 'Trang chủ';
 
   return (
-    <div className="flex min-h-dvh w-full bg-surface text-ink">
+    <div className="flex min-h-dvh w-full overflow-x-clip bg-surface text-ink">
       {/* Desktop Sidebar */}
       <aside
         aria-label="Điều hướng chính"
@@ -246,7 +246,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             key={item.id}
             to={item.path}
             className={({ isActive }) =>
-              `flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors ${
+              `flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors ${
                 isActive ? 'text-brand-ink' : 'text-ink-muted hover:text-ink'
               }`
             }
@@ -255,9 +255,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <>
                 <MenuIcon
                   icon={item.icon}
-                  className={`h-5 w-5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
+                  className={`h-5 w-5 shrink-0 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
                 />
-                <span className="truncate">{item.shortLabel}</span>
+                <span className="max-w-full truncate">{item.shortLabel}</span>
               </>
             )}
           </NavLink>

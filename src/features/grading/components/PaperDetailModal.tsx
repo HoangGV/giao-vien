@@ -223,14 +223,14 @@ export function PaperDetailModal({
             <Trash2 className="w-4 h-4" />
             Xóa bài này
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
             {g.issues.some((i) => !i.hard) && (
               <Button variant="secondary" size="sm" onClick={markAllIssuesChecked}>
                 <CheckCircle2 className="w-4 h-4" />
-                Xác nhận đã kiểm tra
+                Đã kiểm tra
               </Button>
             )}
-            <Button variant="primary" onClick={onClose}>
+            <Button variant="primary" size="sm" onClick={onClose}>
               Đóng
             </Button>
           </div>
@@ -389,7 +389,7 @@ export function PaperDetailModal({
         {/* Right: Controls & Detailed Scoring */}
         <div className="lg:col-span-6 space-y-4">
           {/* Score summary */}
-          <div className="grid grid-cols-4 gap-2 border border-[var(--color-border)] p-3 rounded-[var(--radius-sm)]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 border border-[var(--color-border)] p-3 rounded-[var(--radius-sm)]">
             <div>
               <div className="text-xs text-[var(--color-muted)]">Tổng điểm</div>
               <div className="text-xl font-bold tabular-nums text-[var(--color-brand-ink)]">
@@ -516,7 +516,7 @@ export function PaperDetailModal({
                   })
                 }
                 placeholder="Nhập điểm giáo viên đã chấm..."
-                className="w-48 min-h-[40px] px-2.5 text-sm tabular-nums border border-[var(--color-border)] bg-[var(--color-surface)] rounded-[var(--radius-sm)]"
+                className="w-full sm:w-48 min-h-[40px] px-2.5 text-sm tabular-nums border border-[var(--color-border)] bg-[var(--color-surface)] rounded-[var(--radius-sm)]"
               />
             </label>
           )}
@@ -527,26 +527,26 @@ export function PaperDetailModal({
               <div className="text-sm font-semibold">
                 Phần I: Trắc nghiệm ({g.tnOK}/{exam.nTN} câu đúng · {C.fmt(g.tnP)} đ)
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
                 {g.tn.map((item, q) => (
                   <div
                     key={q}
-                    className={`flex items-center justify-between px-2 py-1 border rounded-[var(--radius-sm)] text-xs ${
+                    className={`flex min-w-0 items-center justify-between gap-2 px-2.5 py-1.5 border rounded-[var(--radius-sm)] text-xs ${
                       item.good
                         ? 'border-[var(--color-border)]'
                         : 'border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/20'
                     }`}
                   >
-                    <span className="tabular-nums font-medium">
-                      {q + 1} <span className="text-[var(--color-muted)]">({item.key})</span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      Câu {q + 1} <span className="text-[var(--color-muted)]">({item.key})</span>
                     </span>
-                    <div className="flex gap-0.5">
+                    <div className="flex gap-1 shrink-0">
                       {C.LETTER.map((lt, idx) => (
                         <button
                           key={lt}
                           type="button"
                           onClick={() => toggleTnOverride(q, idx)}
-                          className={`w-6 h-6 text-[11px] font-semibold rounded-sm ${
+                          className={`w-8 h-8 sm:w-7 sm:h-7 text-xs font-semibold rounded-sm ${
                             item.v === idx
                               ? item.good
                                 ? 'bg-emerald-600 text-white'

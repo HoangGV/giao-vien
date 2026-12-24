@@ -44,10 +44,49 @@ function canvasFrom(data: Uint8ClampedArray, w: number, h: number): OffscreenCan
   const c = new OffscreenCanvas(w, h);
   const ctx = c.getContext('2d');
   if (!ctx) throw new Error('Không tạo được ngữ cảnh 2D');
-  const copy = new Uint8ClampedArray(data.length);
-  copy.set(data);
-  ctx.putImageData(new ImageData(copy, w, h), 0, 0);
+  // Avoid redundant full-buffer copy when data is already a tightly-packed ArrayBuffer
+  const isTightArrayBuffer =
+    data.buffer instanceof ArrayBuffer &&
+    data.byteOffset === 0 &&
+    data.byteLength === w * h * 4;
+  const imgData = isTightArrayBuffer
+    ? new ImageData(data as Uint8ClampedArray<ArrayBuffer>, w, h)
+    : (() => {
+        const copy = new Uint8ClampedArray(w * h * 4);
+        copy.set(data);
+        return new ImageData(copy, w, h);
+      })();
+  ctx.putImageData(imgData, 0, 0);
   return c;
+}
+
+/**
+ * Fast Laplacian focus score on a small live-preview RGBA frame (< 0.5 ms on 320px).
+ * Higher values indicate sharper, better-focused text/edges.
+ */
+function quickFocusScore(rgba: Uint8ClampedArray, w: number, h: number): number {
+  let sum = 0;
+  let sumSq = 0;
+  let count = 0;
+  const step = 2;
+  const row = w * 4;
+  for (let y = 2; y < h - 2; y += step) {
+    for (let x = 2; x < w - 2; x += step) {
+      const i = y * row + x * 4;
+      const c = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
+      const u = (rgba[i - row] * 77 + rgba[i - row + 1] * 150 + rgba[i - row + 2] * 29) >> 8;
+      const d = (rgba[i + row] * 77 + rgba[i + row + 1] * 150 + rgba[i + row + 2] * 29) >> 8;
+      const l = (rgba[i - 4] * 77 + rgba[i - 3] * 150 + rgba[i - 2] * 29) >> 8;
+      const r = (rgba[i + 4] * 77 + rgba[i + 5] * 150 + rgba[i + 6] * 29) >> 8;
+      const lap = u + d + l + r - 4 * c;
+      sum += lap;
+      sumSq += lap * lap;
+      count++;
+    }
+  }
+  if (!count) return 0;
+  const mean = sum / count;
+  return sumSq / count - mean * mean;
 }
 
 // Corner model (DocAligner LCNet, Apache-2.0) running locally via ONNX Runtime Web
@@ -147,9 +186,10 @@ async function finish(
   const c = canvasFrom(data, w, h);
   const ctx = c.getContext('2d');
   if (ctx) drawMarks(ctx, w, h, spec.marks);
-  const p = await jpeg(c, 0.86);
-  const t = draw(c, 420);
-  const th = await jpeg(t.c, 0.8);
+  // Crisp output quality (0.90) + high-DPI thumbnails (480px, 0.84)
+  const p = await jpeg(c, 0.9);
+  const t = draw(c, 480);
+  const th = await jpeg(t.c, 0.84);
   free(c);
   free(t.c);
   return { p, t: th, w, h };
@@ -160,7 +200,9 @@ let cached: { key: string; data: Uint8ClampedArray; w: number; h: number } | nul
 const ops: Record<string, (arg: any) => Promise<unknown>> = {
   async live({ data, w, h }: { data: Uint8ClampedArray; w: number; h: number }) {
     const r = await glance(data, w, h, await loadModel());
-    return r ? { quad: toFrac(r.quad, w, h), score: r.score } : null;
+    if (!r) return null;
+    const focus = quickFocusScore(data, w, h);
+    return { quad: toFrac(r.quad, w, h), score: r.score, focus };
   },
   async ready() {
     return Boolean(await loadModel());
@@ -169,6 +211,130 @@ const ops: Record<string, (arg: any) => Promise<unknown>> = {
     const kind = await sniff(file);
     return { kind, n: kind === 'tiff' ? await tiffPages(file) : 1 };
   },
+
+  /**
+   * Pre-scan step: decode image once at high resolution, detect corners once via ONNX,
+   * store clean original blob + fast 1400px preview blob for interactive pre-save cropping.
+   */
+  async prepareCrop({
+    file,
+    kind,
+    index,
+    crop,
+    side = 3600,
+    hint,
+  }: {
+    file: Blob & { name?: string };
+    kind?: SniffedKind;
+    index?: number;
+    crop: boolean;
+    side?: number;
+    hint?: Quad | null;
+  }) {
+    const bmp = await decode(file, kind, index || 0);
+    const big = Math.max(bmp.width, bmp.height) > side;
+    const s = draw(bmp, side);
+    bmp.close();
+    const px = s.x.getImageData(0, 0, s.w, s.h).data;
+
+    let quad: Quad | null = null;
+    let check = false;
+    let maybe: Quad | null = null;
+    let conf = 1;
+
+    if (crop) {
+      const r = await locate(px, s.w, s.h, await loadModel());
+      if (r) {
+        maybe = trim(toFrac(r.quad, s.w, s.h));
+        conf = r.conf;
+      }
+      if (r?.use) {
+        quad = maybe;
+        check = !r.sure;
+      } else {
+        check = r ? r.conf > 0.12 : true;
+        if (hint) {
+          quad = hint;
+          check = true;
+        } else if (maybe && conf > 0.25) {
+          quad = maybe;
+          check = true;
+        }
+      }
+    }
+
+    const origW = s.w;
+    const origH = s.h;
+
+    const previewCanvas = draw(s.c, 1400);
+    const preview = await jpeg(previewCanvas.c, 0.85);
+    free(previewCanvas.c);
+
+    const o =
+      kind === 'jpeg' && !big
+        ? new Blob([await file.arrayBuffer()], { type: 'image/jpeg' })
+        : await jpeg(s.c, 0.94);
+    free(s.c);
+
+    return {
+      o,
+      preview,
+      origW,
+      origH,
+      quad,
+      maybe,
+      conf,
+      check,
+    };
+  },
+
+  /**
+   * Finalize an already-prepared & user-cropped image (skips ONNX corner detection completely!).
+   */
+  async ingestPrepared({
+    o,
+    quad,
+    rot = 0,
+    filter,
+    maxSide,
+  }: {
+    o: Blob;
+    quad: Quad | null;
+    rot?: number;
+    filter?: string;
+    maxSide: number;
+  }) {
+    const bmp = await decode(o);
+    const s = draw(bmp, 4000);
+    bmp.close();
+    const px = s.x.getImageData(0, 0, s.w, s.h).data;
+    const origW = s.w;
+    const origH = s.h;
+    free(s.c);
+
+    const { d, a, b } = smallCrop(px, origW, origH, quad);
+    const guess = guessKind(d, a, b, a / b, Boolean(quad));
+    const look = filter || FILTER_FOR[guess];
+    const spec: ProcessSpec = {
+      kind: guess,
+      quad,
+      rot,
+      filter: look,
+      brightness: 0,
+      contrast: 0,
+      marks: [],
+    };
+    const flat = flatten(px, origW, origH, spec, maxSide);
+    const crisp = look === 'photo' ? null : pageSharp(flat.data, flat.w, flat.h);
+
+    return {
+      blur: crisp !== null && crisp < BLURRY,
+      guess,
+      filter: look,
+      ...(await finish(flat, spec)),
+    };
+  },
+
   async ingest({
     file,
     kind,
@@ -222,7 +388,7 @@ const ops: Record<string, (arg: any) => Promise<unknown>> = {
     const o =
       kind === 'jpeg' && !big
         ? new Blob([await file.arrayBuffer()], { type: 'image/jpeg' })
-        : await jpeg(s.c, 0.92);
+        : await jpeg(s.c, 0.94);
     const origW = s.w;
     const origH = s.h;
     free(s.c);
@@ -285,7 +451,7 @@ const ops: Record<string, (arg: any) => Promise<unknown>> = {
     const c = canvasFrom(d, w, h);
     const ctx = c.getContext('2d');
     if (!noMarks && ctx) drawMarks(ctx, w, h, spec.marks);
-    const out = await jpeg(c, 0.85);
+    const out = await jpeg(c, 0.88);
     free(c);
     return out;
   },
@@ -300,7 +466,7 @@ const ops: Record<string, (arg: any) => Promise<unknown>> = {
       const d = px.slice();
       applyFilter(d, s.w, s.h, f);
       const cc = canvasFrom(d, s.w, s.h);
-      out[f] = await jpeg(cc, 0.8);
+      out[f] = await jpeg(cc, 0.82);
       free(cc);
     }
     free(s.c);

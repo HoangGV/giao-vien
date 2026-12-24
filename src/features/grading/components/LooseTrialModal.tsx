@@ -158,11 +158,11 @@ export function LooseTrialModal({
       title="Chấm thử tự luận từ phiếu / giấy kiểm tra khác"
       size="lg"
       footer={
-        <div className="flex items-center justify-end gap-2 w-full">
-          <Button variant="secondary" onClick={clearAndClose} disabled={busy}>
+        <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+          <Button variant="secondary" size="sm" onClick={clearAndClose} disabled={busy}>
             Hủy
           </Button>
-          <Button variant="primary" onClick={handleSave} disabled={busy || !items.length}>
+          <Button variant="primary" size="sm" onClick={handleSave} disabled={busy || !items.length}>
             <Sparkles className="w-4 h-4" />
             {busy ? 'Đang chuẩn bị ảnh...' : `Tạo ${Math.ceil(items.length / Math.max(1, pagesPerPaper))} bài chấm thử`}
           </Button>
@@ -227,11 +227,11 @@ export function LooseTrialModal({
                     className="max-w-full max-h-full object-contain transition-transform"
                   />
                 </div>
-                <div className="flex items-center justify-between px-2 py-1 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
-                  <span className="text-xs tabular-nums text-[var(--color-muted)]">
+                <div className="flex items-center justify-between gap-1 px-2 py-1 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
+                  <span className="truncate text-xs tabular-nums text-[var(--color-muted)]">
                     Ảnh {idx + 1}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
                       onClick={() =>
@@ -239,7 +239,7 @@ export function LooseTrialModal({
                           prev.map((x) => (x.id === it.id ? { ...x, rot: (x.rot + 90) % 360 } : x))
                         )
                       }
-                      className="p-1 text-[var(--color-muted)] hover:text-[var(--color-fg)]"
+                      className="flex min-h-8 min-w-8 items-center justify-center rounded text-[var(--color-muted)] hover:text-[var(--color-fg)]"
                       title="Xoay 90 độ"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
@@ -250,7 +250,7 @@ export function LooseTrialModal({
                         URL.revokeObjectURL(it.previewUrl);
                         setItems((prev) => prev.filter((x) => x.id !== it.id));
                       }}
-                      className="p-1 text-[var(--color-muted)] hover:text-red-600"
+                      className="flex min-h-8 min-w-8 items-center justify-center rounded text-[var(--color-muted)] hover:text-red-600"
                       title="Xóa"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

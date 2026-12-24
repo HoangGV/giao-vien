@@ -58,15 +58,15 @@ export function Modal({
       }}
     >
       <div
-        className={`flex max-h-[92dvh] w-full flex-col rounded-t-lg border border-line bg-surface-raised sm:rounded-md ${SIZE_MAP[size]}`}
+        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-lg border border-line bg-surface-raised sm:rounded-md ${SIZE_MAP[size]}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
-          <div className="min-w-0">
-            <h2 id="modal-title" className="text-base font-semibold text-ink">
+        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-4">
+          <div className="min-w-0 flex-1">
+            <h2 id="modal-title" className="break-words text-base font-semibold text-ink">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-ink-muted">{description}</p>
+              <p className="mt-1 text-xs text-ink-muted sm:text-sm">{description}</p>
             )}
           </div>
           <button
@@ -78,9 +78,11 @@ export function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">
+          {children}
+        </div>
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3 safe-bottom">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 safe-bottom sm:px-5">
             {footer}
           </div>
         )}

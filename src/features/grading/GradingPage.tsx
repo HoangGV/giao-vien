@@ -529,9 +529,9 @@ export default function GradingPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border)] pb-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Chấm phiếu trắc nghiệm & tự luận</h1>
+      <div className="flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Chấm phiếu trắc nghiệm & tự luận</h1>
           <p className="text-sm text-[var(--color-muted)] mt-1">
             Chấm phiếu OMR trực tiếp trên trình duyệt, hỗ trợ AI đọc và chấm phần tự luận viết tay.
           </p>
@@ -589,13 +589,13 @@ export default function GradingPage() {
                 Danh sách lớp dùng chung với mục Cài đặt. Thầy cô vẫn có thể chấm ngay mà không cần tạo lớp trước.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" onClick={() => setClassModalOpen(true)}>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <Button variant="secondary" onClick={() => setClassModalOpen(true)} className="flex-1 sm:flex-none">
                 <Users className="w-4 h-4" />
-                Quản lý danh sách lớp
+                Quản lý lớp
               </Button>
-              <Button variant="primary" onClick={() => setStep(2)}>
-                Tiếp theo: Chọn đề
+              <Button variant="primary" onClick={() => setStep(2)} className="flex-1 sm:flex-none">
+                Tiếp: Chọn đề
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </div>
@@ -941,11 +941,11 @@ export default function GradingPage() {
                   key={paper.id}
                   type="button"
                   onClick={() => setDetailPaperId(paper.id)}
-                  className="w-full text-left px-4 py-3 hover:bg-[var(--color-surface-subtle)] transition-colors flex flex-wrap items-center justify-between gap-3"
+                  className="w-full text-left px-3 py-3 sm:px-4 hover:bg-[var(--color-surface-subtle)] transition-colors flex items-start sm:items-center justify-between gap-2.5 sm:gap-3"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-semibold text-sm break-words">
                         {g.student
                           ? g.student.name
                           : paper.loose
@@ -953,19 +953,19 @@ export default function GradingPage() {
                             : `SBD ${paper.sbd?.s || '?'}`}
                       </span>
                       {(g.status === 'kt' || dup) && (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                          <AlertTriangle className="w-3.5 h-3.5" />
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           Cần kiểm tra
                         </span>
                       )}
                       {paper.tl?.st === 'running' && (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-brand-ink)]">
-                          <Sparkles className="w-3.5 h-3.5" />
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--color-brand-ink)]">
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
                           AI đang chấm...
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-[var(--color-muted)] tabular-nums">
+                    <div className="text-xs text-[var(--color-muted)] tabular-nums break-words">
                       {!paper.loose && (
                         <>
                           SBD: {g.student ? g.student.sbd : paper.sbd?.s || '?'} · Mã đề: {g.code || '?'}
@@ -984,11 +984,11 @@ export default function GradingPage() {
                         }`}
                     </div>
                   </div>
-                  <div className="text-right tabular-nums">
+                  <div className="shrink-0 text-right tabular-nums">
                     <div className="text-lg font-bold text-[var(--color-brand-ink)]">
                       {g.total != null ? C.fmt(g.total) : g.partial != null ? `${C.fmt(g.partial)}*` : '—'}
                     </div>
-                    <div className="text-[11px] text-[var(--color-muted)]">Bấm để xem & sửa</div>
+                    <div className="text-[11px] text-[var(--color-muted)]">Xem & sửa</div>
                   </div>
                 </button>
               ))}
@@ -1096,7 +1096,7 @@ export default function GradingPage() {
 
           {/* Score Table */}
           <div className="border border-[var(--color-border)] rounded-[var(--radius-md)] bg-[var(--color-surface)] overflow-x-auto">
-            <table className="w-full text-sm text-left border-collapse">
+            <table className="w-full min-w-[540px] text-sm text-left border-collapse">
               <thead>
                 <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-xs text-[var(--color-muted)]">
                   <th className="py-2.5 px-3">STT</th>
@@ -1297,22 +1297,23 @@ export default function GradingPage() {
         title={`Kiểm tra lô ảnh trước khi chấm (${batchDoneCount}/${batchItems.length})`}
         size="xl"
         footer={
-          <div className="flex items-center justify-between gap-2 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <span className="text-xs text-[var(--color-muted)] tabular-nums">
               Phát hiện {batchGroups.filter((g) => g.front).length} bài học sinh
             </span>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" onClick={closeBatchReview}>
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              <Button variant="secondary" size="sm" onClick={closeBatchReview}>
                 Hủy
               </Button>
               <Button
                 variant="primary"
+                size="sm"
                 disabled={batchDoneCount < batchItems.length || Boolean(scanningText)}
                 onClick={commitBatchReview}
               >
                 {batchDoneCount < batchItems.length
                   ? `Đang đọc OMR (${batchDoneCount}/${batchItems.length})...`
-                  : 'Xác nhận lưu kết quả'}
+                  : 'Xác nhận lưu'}
               </Button>
             </div>
           </div>
@@ -1327,7 +1328,7 @@ export default function GradingPage() {
               key={idx}
               className="border border-[var(--color-border)] p-3 rounded-[var(--radius-sm)] space-y-2"
             >
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span className="font-semibold">
                   Nhóm bài #{idx + 1} ({grp.items.length} trang)
                 </span>
@@ -1337,7 +1338,7 @@ export default function GradingPage() {
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
                 {grp.items.map(({ item, index }) => (
                   <div
                     key={item.id}
@@ -1424,7 +1425,7 @@ export default function GradingPage() {
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block space-y-1">
               <span className="text-xs font-medium">Ngưỡng tô đậm OMR ({cfg.full})</span>
               <input
@@ -1459,7 +1460,7 @@ export default function GradingPage() {
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block space-y-1">
               <span className="text-xs font-medium">Bước điểm tự luận</span>
               <select

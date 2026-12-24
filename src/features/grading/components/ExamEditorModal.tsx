@@ -369,18 +369,18 @@ export function ExamEditorModal({
         <div className="flex flex-wrap gap-1 border-b border-[var(--color-border)]">
           {(
             [
-              ['info', 'Thông tin & Cấu trúc'],
-              ['tn', `Phần I: Trắc nghiệm (${draft.nTN})`],
-              ['ds', `Phần II: Đúng sai (${draft.nDS})`],
-              ['tl', `Phần III: Tự luận (${curRubric.length})`],
-              ['print', 'In phiếu làm bài'],
+              ['info', 'Thông tin'],
+              ['tn', `P1: TN (${draft.nTN})`],
+              ['ds', `P2: Đ/S (${draft.nDS})`],
+              ['tl', `P3: Tự luận (${curRubric.length})`],
+              ['print', 'In phiếu'],
             ] as const
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`min-h-[44px] px-3 text-sm font-medium border-b-2 transition-colors ${
+              className={`min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 text-xs sm:text-sm font-medium border-b-2 transition-colors ${
                 tab === id
                   ? 'border-[var(--color-brand)] text-[var(--color-brand-ink)]'
                   : 'border-transparent text-[var(--color-muted)] hover:text-[var(--color-fg)]'
@@ -427,7 +427,7 @@ export function ExamEditorModal({
               </Button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <label className="text-xs text-[var(--color-muted)]">Sửa mã:</label>
               <input
                 type="text"
@@ -638,7 +638,7 @@ export function ExamEditorModal({
                       className="border border-[var(--color-border)] p-3 rounded-[var(--radius-sm)] space-y-2"
                     >
                       <div className="text-sm font-semibold">Câu {q + 1}</div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {(['a', 'b', 'c', 'd'] as const).map((sub, sIdx) => {
                           const ch = row[sIdx] || ' ';
                           return (
@@ -755,7 +755,7 @@ export function ExamEditorModal({
 
                     <div className="space-y-1.5 pl-2 border-l-2 border-[var(--color-border)]">
                       {q.y.map((pt, pIdx) => (
-                        <div key={pt.id} className="flex items-center gap-2">
+                        <div key={pt.id} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
                           <input
                             type="text"
                             value={pt.mota}
@@ -773,45 +773,47 @@ export function ExamEditorModal({
                               updateRubric(next);
                             }}
                             placeholder="Nội dung bước làm / yêu cầu chấm điểm..."
-                            className="flex-1 min-h-[38px] px-2.5 text-sm border border-[var(--color-border)] bg-[var(--color-surface)] rounded-[var(--radius-sm)]"
+                            className="min-w-0 flex-1 basis-full sm:basis-auto min-h-[38px] px-2.5 text-sm border border-[var(--color-border)] bg-[var(--color-surface)] rounded-[var(--radius-sm)]"
                           />
-                          <input
-                            type="number"
-                            step="0.25"
-                            min={0}
-                            value={pt.diem}
-                            onChange={(e) => {
-                              const next = curRubric.map((item, i) =>
-                                i === qIdx
-                                  ? {
-                                      ...item,
-                                      y: item.y.map((yy, j) =>
-                                        j === pIdx
-                                          ? { ...yy, diem: Math.max(0, Number(e.target.value) || 0) }
-                                          : yy
-                                      ),
-                                    }
-                                  : item
-                              );
-                              updateRubric(next);
-                            }}
-                            className="w-20 min-h-[38px] px-2 text-sm tabular-nums text-right border border-[var(--color-border)] bg-[var(--color-surface)] rounded-[var(--radius-sm)]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = curRubric.map((item, i) =>
-                                i === qIdx
-                                  ? { ...item, y: item.y.filter((_, j) => j !== pIdx) }
-                                  : item
-                              );
-                              updateRubric(next);
-                            }}
-                            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-red-600"
-                            title="Xóa ý"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center gap-1.5 ml-auto sm:ml-0 shrink-0">
+                            <input
+                              type="number"
+                              step="0.25"
+                              min={0}
+                              value={pt.diem}
+                              onChange={(e) => {
+                                const next = curRubric.map((item, i) =>
+                                  i === qIdx
+                                    ? {
+                                        ...item,
+                                        y: item.y.map((yy, j) =>
+                                          j === pIdx
+                                            ? { ...yy, diem: Math.max(0, Number(e.target.value) || 0) }
+                                            : yy
+                                        ),
+                                      }
+                                    : item
+                                );
+                                updateRubric(next);
+                              }}
+                              className="w-20 min-h-[38px] px-2 text-sm tabular-nums text-right border border-[var(--color-border)] bg-[var(--color-surface)] rounded-[var(--radius-sm)]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = curRubric.map((item, i) =>
+                                  i === qIdx
+                                    ? { ...item, y: item.y.filter((_, j) => j !== pIdx) }
+                                    : item
+                                );
+                                updateRubric(next);
+                              }}
+                              className="min-w-[36px] min-h-[36px] inline-flex shrink-0 items-center justify-center text-[var(--color-muted)] hover:text-red-600"
+                              title="Xóa ý"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       ))}
                       <Button

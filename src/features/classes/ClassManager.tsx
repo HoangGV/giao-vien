@@ -218,33 +218,41 @@ export function ClassManager({ onClassesChange, compact = false }: ClassManagerP
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-md border border-line bg-surface">
+          <div className="overflow-x-auto rounded-md border border-line bg-surface">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-surface-subtle text-xs font-semibold text-ink-muted uppercase">
-                  <th className="px-4 py-3">Lớp</th>
-                  <th className="px-4 py-3">Năm học</th>
-                  <th className="px-4 py-3 text-right">Sĩ số</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <th className="px-3 py-2.5 sm:px-4 sm:py-3">Lớp</th>
+                  <th className="hidden px-4 py-3 sm:table-cell">Năm học</th>
+                  <th className="px-2.5 py-2.5 text-right sm:px-4 sm:py-3">Sĩ số</th>
+                  <th className="px-2.5 py-2.5 text-right sm:px-4 sm:py-3">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {classes.map((cls) => (
                   <tr key={cls.id} className="hover:bg-surface-subtle/60">
-                    <td className="px-4 py-3 font-medium text-ink">{cls.name}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-ink-secondary tabular-nums">
+                    <td className="px-3 py-2.5 font-medium text-ink sm:px-4 sm:py-3">
+                      <div className="truncate">{cls.name}</div>
+                      {cls.schoolYear && (
+                        <div className="mt-0.5 font-mono text-[11px] font-normal text-ink-muted tabular-nums sm:hidden">
+                          {cls.schoolYear}
+                        </div>
+                      )}
+                    </td>
+                    <td className="hidden px-4 py-3 font-mono text-xs text-ink-secondary tabular-nums sm:table-cell">
                       {cls.schoolYear || '—'}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-secondary">
+                    <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-mono text-xs text-ink-secondary tabular-nums sm:px-4 sm:py-3 sm:text-sm">
                       {cls.students.length} HS
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1">
+                    <td className="whitespace-nowrap px-2 py-2 text-right sm:px-4 sm:py-3">
+                      <div className="inline-flex items-center gap-0.5 sm:gap-1">
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => openEdit(cls)}
                           aria-label={`Sửa lớp ${cls.name}`}
+                          className="px-2 sm:px-3"
                         >
                           <Pencil className="h-4 w-4" />
                           <span className="hidden sm:inline">Sửa</span>
@@ -254,7 +262,7 @@ export function ClassManager({ onClassesChange, compact = false }: ClassManagerP
                           size="sm"
                           onClick={() => setDeleting(cls)}
                           aria-label={`Xóa lớp ${cls.name}`}
-                          className="text-danger hover:bg-danger-soft hover:text-danger"
+                          className="px-2 text-danger hover:bg-danger-soft hover:text-danger sm:px-3"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

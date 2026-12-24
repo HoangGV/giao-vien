@@ -480,44 +480,45 @@ export function PageEditorModal({
       title="Chỉnh sửa trang scan"
       size="xl"
       footer={
-        <>
-          <Button variant="secondary" onClick={handleRotate} disabled={saving}>
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <Button variant="secondary" size="sm" onClick={handleRotate} disabled={saving}>
             <RotateCw className="h-4 w-4" />
             Xoay 90°
           </Button>
-          <div className="flex-1" />
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Hủy
-          </Button>
-          <Button variant="primary" onClick={() => void handleSave()} disabled={saving}>
-            <Check className="h-4 w-4" />
-            {saving ? 'Đang lưu...' : 'Lưu trang'}
-          </Button>
-        </>
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={saving}>
+              Hủy
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => void handleSave()} disabled={saving}>
+              <Check className="h-4 w-4" />
+              {saving ? 'Đang lưu...' : 'Lưu trang'}
+            </Button>
+          </div>
+        </div>
       }
     >
       {/* Editor Tabs */}
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-line pb-3">
+      <div className="mb-4 grid grid-cols-2 gap-1.5 border-b border-line pb-3 sm:flex sm:flex-wrap sm:gap-1">
         {(
           [
             ['crop', 'Cắt viền', Crop],
             ['filter', 'Bộ lọc & Sáng tối', SlidersHorizontal],
             ['markup', 'Ghi chú & Chữ ký', PenTool],
-            ['ocr', 'Nhận dạng chữ (OCR)', FileText],
+            ['ocr', 'Nhận dạng chữ', FileText],
           ] as const
         ).map(([id, label, Icon]) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3.5 text-sm font-medium transition-colors ${
+            className={`inline-flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:justify-start sm:gap-2 sm:px-3.5 sm:text-sm ${
               tab === id
                 ? 'border-brand/40 bg-brand-soft text-brand-ink'
-                : 'border-transparent text-ink-secondary hover:bg-surface-subtle hover:text-ink'
+                : 'border-line text-ink-secondary hover:bg-surface-subtle hover:text-ink sm:border-transparent'
             }`}
           >
-            <Icon className="h-4 w-4" />
-            {label}
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{label}</span>
           </button>
         ))}
       </div>
@@ -560,7 +561,7 @@ export function PageEditorModal({
             </div>
           </div>
 
-          <div className="flex justify-center rounded-md border border-line bg-surface-subtle p-3">
+          <div className="flex justify-center rounded-md border border-line bg-surface-subtle p-5 sm:p-6">
             {origUrl || previewUrl ? (
               <div
                 ref={cropBoxRef}
@@ -742,7 +743,7 @@ export function PageEditorModal({
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {MARKUP_COLORS.map((c) => (
                 <button
                   key={c}
@@ -750,8 +751,8 @@ export function PageEditorModal({
                   onClick={() => setMarkupColor(c)}
                   aria-label={`Chọn màu ${c}`}
                   style={{ backgroundColor: c }}
-                  className={`h-8 w-8 cursor-pointer rounded-full border-2 ${
-                    markupColor === c ? 'border-brand scale-110' : 'border-line'
+                  className={`h-8 w-8 shrink-0 cursor-pointer rounded-full border-2 ${
+                    markupColor === c ? 'scale-110 border-brand' : 'border-line'
                   }`}
                 />
               ))}
@@ -765,7 +766,7 @@ export function PageEditorModal({
                 Hoàn tác
               </Button>
               {marks.length > 0 && (
-                <Button size="sm" variant="danger" onClick={() => setMarks([])}>
+                <Button size="sm" variant="danger" onClick={() => setMarks([])} aria-label="Xóa toàn bộ ghi chú">
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}

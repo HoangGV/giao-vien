@@ -278,7 +278,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <label htmlFor="ai-model" className="block text-sm font-medium text-ink">
                   Model sử dụng
                 </label>
@@ -392,30 +392,30 @@ export default function SettingsPage() {
           <p className="mt-1 text-sm text-ink-muted">
             GV Star luôn mặc định nền sáng dễ đọc. Bạn có thể chuyển sang nền tối nếu làm việc ban đêm.
           </p>
-          <div className="mt-4 grid max-w-md grid-cols-2 gap-3">
+          <div className="mt-4 grid max-w-md grid-cols-2 gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setTheme('light')}
-              className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors ${
+              className={`flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
                 theme === 'light'
                   ? 'border-brand bg-brand-soft text-brand-ink'
                   : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-subtle'
               }`}
             >
-              <Sun className="h-4 w-4" />
-              Giao diện sáng
+              <Sun className="h-4 w-4 shrink-0" />
+              <span className="truncate">Giao diện sáng</span>
             </button>
             <button
               type="button"
               onClick={() => setTheme('dark')}
-              className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors ${
+              className={`flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
                 theme === 'dark'
                   ? 'border-brand bg-brand-soft text-brand-ink'
                   : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-subtle'
               }`}
             >
-              <Moon className="h-4 w-4" />
-              Giao diện tối
+              <Moon className="h-4 w-4 shrink-0" />
+              <span className="truncate">Giao diện tối</span>
             </button>
           </div>
         </section>
@@ -502,15 +502,15 @@ export default function SettingsPage() {
 
           <div className="mt-4 rounded-md border border-line bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <img
                   src={SITE_CONFIG.logo}
                   alt={SITE_CONFIG.name}
                   width={36}
                   height={36}
-                  className="h-9 w-9"
+                  className="h-9 w-9 shrink-0"
                 />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-ink">
                     {SITE_CONFIG.name}{' '}
                     <span className="font-mono text-xs font-normal text-ink-muted">
