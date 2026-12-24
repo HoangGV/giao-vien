@@ -17,7 +17,7 @@ import {
   signInWithGoogleDrive,
   signOutGoogle,
 } from '../lib/google/driveAuth';
-import { DriveAuthError } from '../lib/google/driveApi';
+import { DriveAuthError, type PickedDriveFolder } from '../lib/google/driveApi';
 import { Modal } from '../components/ui/Modal';
 import { Button } from '../components/ui/Button';
 
@@ -28,6 +28,8 @@ interface GoogleAuthContextValue {
   isCheckingAuth: boolean;
   isSigningIn: boolean;
   authError: string | null;
+  lastDriveFolder: PickedDriveFolder | null;
+  setLastDriveFolder: (folder: PickedDriveFolder | null) => void;
   signIn: () => Promise<string | null>;
   signOut: () => Promise<void>;
   handleDriveError: (err: unknown) => string;
@@ -126,6 +128,7 @@ export function GoogleAuthProvider({ children }: { children: ReactNode }) {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [lastDriveFolder, setLastDriveFolder] = useState<PickedDriveFolder | null>(null);
 
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectReason, setConnectReason] = useState('');
@@ -136,6 +139,7 @@ export function GoogleAuthProvider({ children }: { children: ReactNode }) {
       setUser(nextUser);
       if (!nextUser) {
         setAccessToken(null);
+        setLastDriveFolder(null);
       }
       setIsCheckingAuth(false);
     });
@@ -163,6 +167,7 @@ export function GoogleAuthProvider({ children }: { children: ReactNode }) {
     await signOutGoogle();
     setUser(null);
     setAccessToken(null);
+    setLastDriveFolder(null);
     setAuthError(null);
   }, []);
 
@@ -215,6 +220,8 @@ export function GoogleAuthProvider({ children }: { children: ReactNode }) {
       isCheckingAuth,
       isSigningIn,
       authError,
+      lastDriveFolder,
+      setLastDriveFolder,
       signIn,
       signOut,
       handleDriveError,
@@ -226,6 +233,7 @@ export function GoogleAuthProvider({ children }: { children: ReactNode }) {
       isCheckingAuth,
       isSigningIn,
       authError,
+      lastDriveFolder,
       signIn,
       signOut,
       handleDriveError,

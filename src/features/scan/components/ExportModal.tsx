@@ -9,10 +9,10 @@ import {
 import { runPageOcr } from '../services/ocr';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { DriveDestinationPicker } from '../../../components/ui/DriveDestinationPicker';
 import { useToast } from '../../../hooks/useToast';
 import { GoogleDriveLogo, useGoogleAuth } from '../../../hooks/useGoogleAuth';
-import { ensureGvStarFolder, uploadBlobToDrive } from '../../../lib/google/driveApi';
+import { resolveUploadFolder, uploadBlobToDrive } from '../../../lib/google/driveApi';
 
 interface ExportModalProps {
   open: boolean;
@@ -29,7 +29,13 @@ const QUALITY_PRESETS = [
 
 export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
   const { showToast } = useToast();
-  const { accessToken, openConnectModal, handleDriveError } = useGoogleAuth();
+  const {
+    accessToken,
+    lastDriveFolder,
+    setLastDriveFolder,
+    openConnectModal,
+    handleDriveError,
+  } = useGoogleAuth();
   const [format, setFormat] = useState<'pdf' | 'jpg' | 'zip' | 'txt'>('pdf');
   const [size, setSize] = useState<'a4' | 'letter' | 'fit'>('a4');
   const [qualityId, setQualityId] = useState<'small' | 'balanced' | 'high'>('balanced');
@@ -40,6 +46,7 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
   const [statusText, setStatusText] = useState('');
   const [confirmDriveOpen, setConfirmDriveOpen] = useState(false);
   const [pendingDriveToken, setPendingDriveToken] = useState<string | null>(null);
+  const [newSubFolderName, setNewSubFolderName] = useState('');
 
   if (!doc) return null;
 
@@ -62,7 +69,7 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
     if (!accessToken) {
       openConnectModal({
         reason:
-          'Đăng nhập Google để lưu tệp scan trực tiếp vào thư mục "GV Star / Scan tài liệu" trên Google Drive.',
+          'Đăng nhập Google để chọn thư mục và lưu tệp scan trực tiếp lên Google Drive của bạn.',
         onConnected: (newToken) => {
           setPendingDriveToken(newToken);
           setConfirmDriveOpen(true);
@@ -137,8 +144,12 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
           showToast('Vui lòng đăng nhập Google trước khi lưu lên Drive.', 'warning');
           return;
         }
-        setStatusText('Đang kết nối thư mục GV Star trên Google Drive...');
-        const folderId = await ensureGvStarFolder(token, 'Scan tài liệu');
+        setStatusText('Đang chuẩn bị thư mục lưu trên Google Drive...');
+        const { folderId, displayPath } = await resolveUploadFolder(token, {
+          selectedFolder: lastDriveFolder,
+          defaultSubFolder: 'Scan tài liệu',
+          newSubFolderName,
+        });
         for (let i = 0; i < generatedFiles.length; i++) {
           const f = generatedFiles[i];
           setStatusText(
@@ -154,10 +165,11 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
           });
           setProgress(0.75 + ((i + 1) / generatedFiles.length) * 0.25);
         }
+        setNewSubFolderName('');
         showToast(
           generatedFiles.length > 1
-            ? `Đã lưu ${generatedFiles.length} tệp vào Google Drive (GV Star / Scan tài liệu).`
-            : `Đã lưu "${generatedFiles[0]?.name || ''}" vào Google Drive (GV Star / Scan tài liệu).`,
+            ? `Đã lưu ${generatedFiles.length} tệp vào Google Drive (${displayPath}).`
+            : `Đã lưu "${generatedFiles[0]?.name || ''}" vào Google Drive (${displayPath}).`,
           'success'
         );
         onClose();
@@ -347,23 +359,55 @@ export function ExportModal({ open, doc, pages, onClose }: ExportModalProps) {
       </div>
     </Modal>
 
-    <ConfirmDialog
+    <Modal
       open={confirmDriveOpen}
-      title="Lưu tài liệu lên Google Drive?"
-      message={`GV Star sẽ đóng gói "${doc.name}" (${pages.length} trang, định dạng ${formatLabel}) và tải lên thư mục "GV Star / Scan tài liệu" trong Google Drive của bạn.`}
-      confirmLabel="Lưu lên Drive"
-      busy={busy}
-      onConfirm={() => {
-        const tok = pendingDriveToken || accessToken || undefined;
-        setConfirmDriveOpen(false);
-        setPendingDriveToken(null);
-        void runExport('drive', tok);
-      }}
-      onCancel={() => {
+      onClose={() => {
         setConfirmDriveOpen(false);
         setPendingDriveToken(null);
       }}
-    />
+      title="Lưu tài liệu lên Google Drive"
+      description={`${doc.name} · ${pages.length} trang · Định dạng ${formatLabel}`}
+      size="md"
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setConfirmDriveOpen(false);
+              setPendingDriveToken(null);
+            }}
+          >
+            Hủy
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() => {
+              const tok = pendingDriveToken || accessToken || undefined;
+              setConfirmDriveOpen(false);
+              setPendingDriveToken(null);
+              void runExport('drive', tok);
+            }}
+          >
+            <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+            Xác nhận lưu lên Drive
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <DriveDestinationPicker
+          accessToken={pendingDriveToken || accessToken}
+          selectedFolder={lastDriveFolder}
+          onChangeFolder={setLastDriveFolder}
+          defaultLabel="GV Star / Scan tài liệu"
+          newSubFolderName={newSubFolderName}
+          onChangeNewSubFolderName={setNewSubFolderName}
+          disabled={busy}
+        />
+      </div>
+    </Modal>
     </>
   );
 }

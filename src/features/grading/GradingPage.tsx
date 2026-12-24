@@ -25,12 +25,13 @@ import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { DriveDestinationPicker } from '../../components/ui/DriveDestinationPicker';
 import { useToast } from '../../hooks/useToast';
 import { GoogleDriveLogo, useGoogleAuth } from '../../hooks/useGoogleAuth';
 import {
   downloadDriveFileAsFile,
-  ensureGvStarFolder,
   pickDriveFiles,
+  resolveUploadFolder,
   uploadBlobToDrive,
 } from '../../lib/google/driveApi';
 import { hasAiKey, type AiError } from '../../lib/ai';
@@ -82,7 +83,13 @@ const STEPS: Array<{ id: StepId; label: string; short: string }> = [
 
 export default function GradingPage() {
   const { showToast } = useToast();
-  const { accessToken, openConnectModal, handleDriveError } = useGoogleAuth();
+  const {
+    accessToken,
+    lastDriveFolder,
+    setLastDriveFolder,
+    openConnectModal,
+    handleDriveError,
+  } = useGoogleAuth();
   const [step, setStep] = useState<StepId>(1);
   const [loading, setLoading] = useState(true);
 
@@ -115,6 +122,7 @@ export default function GradingPage() {
   const [driveSaveOpen, setDriveSaveOpen] = useState(false);
   const [driveSaveKind, setDriveSaveKind] = useState<'pdf' | 'xlsx' | 'detail'>('xlsx');
   const [driveSaveToken, setDriveSaveToken] = useState<string | null>(null);
+  const [driveSubFolderName, setDriveSubFolderName] = useState('');
 
   // AI Essay Queue state
   const [aiQueueRunning, setAiQueueRunning] = useState(false);
@@ -551,7 +559,7 @@ export default function GradingPage() {
     if (!accessToken) {
       openConnectModal({
         reason:
-          'Đăng nhập Google để lưu bảng điểm PDF, Excel hoặc bài làm chi tiết vào thư mục "GV Star / Chấm phiếu" trên Google Drive.',
+          'Đăng nhập Google để chọn thư mục và lưu bảng điểm PDF, Excel hoặc bài làm chi tiết lên Google Drive của bạn.',
         onConnected: (newToken) => {
           setDriveSaveToken(newToken);
           setDriveSaveOpen(true);
@@ -606,15 +614,21 @@ export default function GradingPage() {
         });
       }
 
-      setExportMsg(`Đang tải "${fname}" lên Google Drive (GV Star / Chấm phiếu)...`);
-      const folderId = await ensureGvStarFolder(token, 'Chấm phiếu');
+      setExportMsg(`Đang chuẩn bị thư mục lưu trên Google Drive...`);
+      const { folderId, displayPath } = await resolveUploadFolder(token, {
+        selectedFolder: lastDriveFolder,
+        defaultSubFolder: 'Chấm phiếu',
+        newSubFolderName: driveSubFolderName,
+      });
+      setExportMsg(`Đang tải "${fname}" lên Google Drive (${displayPath})...`);
       await uploadBlobToDrive(token, {
         blob,
         name: fname,
         mimeType: blob.type || undefined,
         folderId,
       });
-      showToast(`Đã lưu "${fname}" vào Google Drive (GV Star / Chấm phiếu).`, 'success');
+      setDriveSubFolderName('');
+      showToast(`Đã lưu "${fname}" vào Google Drive (${displayPath}).`, 'success');
     } catch (err) {
       showToast(handleDriveError(err), 'error');
     } finally {
@@ -1669,8 +1683,8 @@ export default function GradingPage() {
           setDriveSaveToken(null);
         }}
         title="Lưu kết quả chấm lên Google Drive"
-        description={`Tệp sẽ được tải lên thư mục "GV Star / Chấm phiếu" trên Google Drive của bạn.`}
-        size="sm"
+        description={`${selectedExam?.name || ''} · ${selectedClass ? `Lớp ${selectedClass.name}` : 'Chấm nhanh'}`}
+        size="md"
         footer={
           <>
             <Button
@@ -1689,12 +1703,11 @@ export default function GradingPage() {
           </>
         }
       >
-        <div className="space-y-3">
-          <p className="text-sm text-[var(--color-muted)]">
-            Chọn loại báo cáo cho bài kiểm tra <strong>{selectedExam?.name}</strong> (
-            {selectedClass ? `Lớp ${selectedClass.name}` : 'Chấm nhanh'}):
-          </p>
+        <div className="space-y-4">
           <div className="space-y-2">
+            <p className="text-xs font-semibold text-[var(--color-muted)] uppercase">
+              Loại tệp kết quả
+            </p>
             {(
               [
                 ['xlsx', 'Bảng điểm Excel (.xlsx)', 'Phù hợp nhập sổ điểm điện tử và tổng hợp theo lớp.'],
@@ -1724,6 +1737,15 @@ export default function GradingPage() {
               </label>
             ))}
           </div>
+
+          <DriveDestinationPicker
+            accessToken={driveSaveToken || accessToken}
+            selectedFolder={lastDriveFolder}
+            onChangeFolder={setLastDriveFolder}
+            defaultLabel="GV Star / Chấm phiếu"
+            newSubFolderName={driveSubFolderName}
+            onChangeNewSubFolderName={setDriveSubFolderName}
+          />
         </div>
       </Modal>
     </div>

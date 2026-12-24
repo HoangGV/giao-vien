@@ -7,6 +7,11 @@ export interface PickedDriveFile {
   sizeBytes?: number;
 }
 
+export interface PickedDriveFolder {
+  id: string;
+  name: string;
+}
+
 export interface UploadedDriveFile {
   id: string;
   name: string;
@@ -44,12 +49,14 @@ interface GooglePickerCallbackData {
 
 interface GooglePickerApi {
   Action: { PICKED: string; CANCEL: string };
-  ViewId: { DOCS: string; DOCS_IMAGES: string };
-  Feature: { MULTISELECT_ENABLED: string };
+  ViewId: { DOCS: string; DOCS_IMAGES: string; FOLDERS: string };
+  DocsViewMode?: { GRID: string; LIST: string };
+  Feature: { MULTISELECT_ENABLED: string; SUPPORT_DRIVES?: string };
   DocsView: new (viewId?: string) => {
     setIncludeFolders(flag: boolean): unknown;
     setSelectFolderEnabled(flag: boolean): unknown;
     setMimeTypes(mimeTypes: string): unknown;
+    setMode?: (mode: string) => unknown;
   };
   PickerBuilder: new () => {
     addView(view: unknown): unknown;
@@ -165,11 +172,17 @@ export async function pickDriveFiles(
       view.setIncludeFolders(true);
       view.setSelectFolderEnabled(false);
       view.setMimeTypes(options.mimeTypes);
+      if (pickerApi.DocsViewMode?.GRID && view.setMode) {
+        view.setMode(pickerApi.DocsViewMode.GRID);
+      }
 
       const builder = new pickerApi.PickerBuilder();
       builder.addView(view);
       if (options.multiSelect !== false) {
         builder.enableFeature(pickerApi.Feature.MULTISELECT_ENABLED);
+      }
+      if (pickerApi.Feature.SUPPORT_DRIVES) {
+        builder.enableFeature(pickerApi.Feature.SUPPORT_DRIVES);
       }
       if (firebaseConfig.messagingSenderId) {
         builder.setAppId(firebaseConfig.messagingSenderId);
@@ -205,6 +218,55 @@ export async function pickDriveFiles(
   });
 }
 
+export async function pickDriveFolder(
+  accessToken: string,
+  options?: { title?: string }
+): Promise<PickedDriveFolder | null> {
+  if (!accessToken) {
+    throw new DriveAuthError();
+  }
+
+  const pickerApi = await loadGooglePickerApi();
+
+  return new Promise<PickedDriveFolder | null>((resolve, reject) => {
+    try {
+      const view = new pickerApi.DocsView(pickerApi.ViewId.FOLDERS);
+      view.setIncludeFolders(true);
+      view.setSelectFolderEnabled(true);
+      view.setMimeTypes('application/vnd.google-apps.folder');
+
+      const builder = new pickerApi.PickerBuilder();
+      builder.addView(view);
+      if (pickerApi.Feature.SUPPORT_DRIVES) {
+        builder.enableFeature(pickerApi.Feature.SUPPORT_DRIVES);
+      }
+      if (firebaseConfig.messagingSenderId) {
+        builder.setAppId(firebaseConfig.messagingSenderId);
+      }
+      builder.setLocale('vi');
+      builder.setTitle(options?.title || 'Chọn thư mục lưu trên Google Drive');
+      // Important: Do NOT pass a developer key in AI Studio / PickerBuilder.
+      builder.setOAuthToken(accessToken);
+      builder.setOrigin(getPickerOrigin());
+      builder.setCallback((data) => {
+        if (data.action === pickerApi.Action.PICKED) {
+          const first = (data.docs || []).find(
+            (d): d is GooglePickerDoc & { id: string } => Boolean(d.id)
+          );
+          resolve(first ? { id: first.id, name: first.name || 'Thư mục Drive' } : null);
+        } else if (data.action === pickerApi.Action.CANCEL) {
+          resolve(null);
+        }
+      });
+
+      const picker = builder.build();
+      picker.setVisible(true);
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('Không mở được trình chọn thư mục Google Drive.'));
+    }
+  });
+}
+
 async function handleDriveResponseError(res: Response): Promise<never> {
   if (res.status === 401) {
     throw new DriveAuthError();
@@ -236,7 +298,7 @@ export async function downloadDriveFileAsFile(
 ): Promise<File> {
   if (!accessToken) throw new DriveAuthError();
 
-  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(doc.id)}?alt=media`;
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(doc.id)}?alt=media&supportsAllDrives=true`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -264,7 +326,7 @@ async function findOrCreateFolder(
   const safeName = folderName.replace(/'/g, "\\'");
   const parentClause = parentId ? ` and '${parentId}' in parents` : ` and 'root' in parents`;
   const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${safeName}' and trashed = false${parentClause}`;
-  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`;
+  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`;
 
   const searchRes = await fetch(searchUrl, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -286,14 +348,17 @@ async function findOrCreateFolder(
     metadata.parents = [parentId];
   }
 
-  const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(metadata),
-  });
+  const createRes = await fetch(
+    'https://www.googleapis.com/drive/v3/files?fields=id,name&supportsAllDrives=true',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(metadata),
+    }
+  );
   if (!createRes.ok) {
     await handleDriveResponseError(createRes);
   }
@@ -309,6 +374,34 @@ export async function ensureGvStarFolder(
   const rootFolderId = await findOrCreateFolder(accessToken, 'GV Star');
   if (!subFolder) return rootFolderId;
   return findOrCreateFolder(accessToken, subFolder, rootFolderId);
+}
+
+export async function resolveUploadFolder(
+  accessToken: string,
+  opts: {
+    selectedFolder: PickedDriveFolder | null;
+    defaultSubFolder: 'Scan tài liệu' | 'Chấm phiếu';
+    newSubFolderName?: string;
+  }
+): Promise<{ folderId: string; displayPath: string }> {
+  let baseFolderId: string;
+  let basePath: string;
+
+  if (opts.selectedFolder) {
+    baseFolderId = opts.selectedFolder.id;
+    basePath = opts.selectedFolder.name;
+  } else {
+    baseFolderId = await ensureGvStarFolder(accessToken, opts.defaultSubFolder);
+    basePath = `GV Star / ${opts.defaultSubFolder}`;
+  }
+
+  const cleanSub = opts.newSubFolderName?.trim();
+  if (cleanSub) {
+    const subId = await findOrCreateFolder(accessToken, cleanSub, baseFolderId);
+    return { folderId: subId, displayPath: `${basePath} / ${cleanSub}` };
+  }
+
+  return { folderId: baseFolderId, displayPath: basePath };
 }
 
 export async function uploadBlobToDrive(
@@ -339,7 +432,7 @@ export async function uploadBlobToDrive(
   form.append('file', params.blob, params.name);
 
   const res = await fetch(
-    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink&supportsAllDrives=true',
     {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
