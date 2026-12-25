@@ -39,8 +39,7 @@ export default function HomePage() {
           </h1>
         </div>
         <p className="mt-4 text-base leading-relaxed text-ink-secondary">
-          Bộ công cụ gọn nhẹ dành cho giáo viên, chạy trực tiếp trên trình duyệt mà không cần
-          máy chủ trung gian. Chọn một công cụ bên dưới để bắt đầu làm việc ngay.
+          Bộ công cụ hỗ trợ giáo viên trong công việc kiểm tra đánh giá, giúp tiết kiệm thời gian, tập trung tốt hơn vào chuyên môn.
         </p>
       </header>
 
@@ -118,7 +117,7 @@ export default function HomePage() {
       </section>
 
       <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-6 text-xs text-ink-muted">
-        <span>{SITE_CONFIG.name} — Bộ công cụ dành cho giáo viên</span>
+        <span>{SITE_CONFIG.name} - Công cụ cho giáo viên</span>
         <Link
           to="/chinh-sach-bao-mat"
           className="font-medium text-ink-secondary underline underline-offset-2 hover:text-brand-ink"
