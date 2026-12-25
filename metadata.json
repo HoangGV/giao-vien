@@ -1,6 +1,6 @@
 {
-  "name": "Chấm Bài & Scanner",
-  "description": "Bộ công cụ giáo viên: Chấm Bài (chấm trắc nghiệm, đúng sai, tự luận) và Scanner (quét tài liệu và tạo PDF).",
+  "name": "GV Star NDH",
+  "description": "Công cụ miễn phí cho giáo viên",
   "requestFramePermissions": [
     "camera"
   ]

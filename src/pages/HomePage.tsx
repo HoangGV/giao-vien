@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import {
   ArrowRight,
   CheckSquare,
+  Presentation,
   ScanLine,
   Settings,
   Shuffle,
@@ -15,6 +16,8 @@ function ToolCardIcon({ icon }: { icon: MenuItemConfig['icon'] }) {
       return <ScanLine className="h-6 w-6 text-brand-ink" />;
     case 'grading':
       return <CheckSquare className="h-6 w-6 text-brand-ink" />;
+    case 'whiteboard':
+      return <Presentation className="h-6 w-6 text-brand-ink" />;
     case 'random':
       return <Shuffle className="h-6 w-6 text-ink-muted" />;
     default:
@@ -44,7 +47,7 @@ export default function HomePage() {
       </header>
 
       <section aria-label="Các công cụ chính" className="mt-8">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {TOOL_MENU_ITEMS.map((tool, index) => {
             const isComingSoon = tool.status === 'coming-soon';
             return (

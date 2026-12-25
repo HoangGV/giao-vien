@@ -7,6 +7,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Presentation,
   ScanLine,
   Settings,
   Shuffle,
@@ -35,6 +36,8 @@ function MenuIcon({ icon, className = 'h-5 w-5' }: { icon: MenuItemConfig['icon'
       return <ScanLine className={className} />;
     case 'grading':
       return <CheckSquare className={className} />;
+    case 'whiteboard':
+      return <Presentation className={className} />;
     case 'random':
       return <Shuffle className={className} />;
     case 'settings':
@@ -356,7 +359,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface safe-bottom md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface safe-bottom md:hidden"
       >
         {MENU_ITEMS.map((item) => (
           <NavLink

@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  HardDrive,
   Info,
   KeyRound,
   LogOut,
@@ -104,7 +105,9 @@ export default function SettingsPage() {
   const [wipeOpen, setWipeOpen] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [driveBackupOpen, setDriveBackupOpen] = useState(false);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [backupStep, setBackupStep] = useState<'choose' | 'drive'>('choose');
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const [driveBackupToken, setDriveBackupToken] = useState<string | null>(null);
   const [driveBackupSubFolder, setDriveBackupSubFolder] = useState('');
   const [driveBackupBusy, setDriveBackupBusy] = useState(false);
@@ -230,20 +233,17 @@ export default function SettingsPage() {
     }
   };
 
-  const requestBackupToDrive = () => {
-    if (!accessToken) {
-      openConnectModal({
-        reason:
-          'Đăng nhập Google để chọn thư mục và lưu tệp sao lưu dữ liệu GV Star (JSON) lên Google Drive của bạn.',
-        onConnected: (newToken) => {
-          setDriveBackupToken(newToken);
-          setDriveBackupOpen(true);
-        },
-      });
-      return;
-    }
+  const closeBackupModal = () => {
+    if (driveBackupBusy) return;
+    setBackupModalOpen(false);
+    setBackupStep('choose');
+    setDriveBackupToken(null);
+  };
+
+  const openBackupModal = () => {
+    setBackupStep('choose');
     setDriveBackupToken(accessToken);
-    setDriveBackupOpen(true);
+    setBackupModalOpen(true);
   };
 
   const confirmBackupToDrive = async () => {
@@ -275,7 +275,8 @@ export default function SettingsPage() {
       });
 
       setDriveBackupSubFolder('');
-      setDriveBackupOpen(false);
+      setBackupModalOpen(false);
+      setBackupStep('choose');
       setDriveBackupToken(null);
       showToast(
         `Đã sao lưu "${fileName}" lên Google Drive (${displayPath}) — không gồm API key.`,
@@ -729,17 +730,13 @@ export default function SettingsPage() {
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => void handleBackup()}>
-              <Download className="h-4 w-4" />
-              Sao lưu về máy (JSON)
-            </Button>
             <Button
               variant="secondary"
               disabled={driveBackupBusy}
-              onClick={requestBackupToDrive}
+              onClick={openBackupModal}
             >
-              <GoogleDriveLogo className="h-4 w-4 shrink-0" />
-              {driveBackupBusy ? 'Đang sao lưu...' : 'Sao lưu lên Drive'}
+              <Download className="h-4 w-4" />
+              {driveBackupBusy ? 'Đang sao lưu...' : 'Sao lưu dữ liệu'}
             </Button>
             <input
               ref={restoreInputRef}
@@ -750,18 +747,11 @@ export default function SettingsPage() {
             />
             <Button
               variant="secondary"
-              onClick={() => restoreInputRef.current?.click()}
+              disabled={driveRestoreBusy}
+              onClick={() => setRestoreModalOpen(true)}
             >
               <Upload className="h-4 w-4" />
-              Khôi phục từ máy
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={driveRestoreBusy}
-              onClick={() => void handlePickRestoreFromDrive()}
-            >
-              <GoogleDriveLogo className="h-4 w-4 shrink-0" />
-              {driveRestoreBusy ? 'Đang tải từ Drive...' : 'Khôi phục từ Drive'}
+              {driveRestoreBusy ? 'Đang tải từ Drive...' : 'Khôi phục dữ liệu'}
             </Button>
             <Button variant="danger" onClick={() => setWipeOpen(true)}>
               <ShieldAlert className="h-4 w-4" />
@@ -873,47 +863,162 @@ export default function SettingsPage() {
       />
 
       <Modal
-        open={driveBackupOpen}
-        onClose={() => {
-          if (driveBackupBusy) return;
-          setDriveBackupOpen(false);
-          setDriveBackupToken(null);
-        }}
-        title="Sao lưu dữ liệu lên Google Drive"
-        description="Sao lưu danh sách lớp, đề kiểm tra, kết quả chấm điểm và thông tin tài liệu (không bao gồm API key)."
+        open={backupModalOpen}
+        onClose={closeBackupModal}
+        title={backupStep === 'drive' ? 'Sao lưu lên Google Drive' : 'Sao lưu dữ liệu'}
+        description="Tệp sao lưu (JSON) gồm danh sách lớp, đề kiểm tra, kết quả chấm điểm và thông tin tài liệu — không bao gồm API key."
         size="md"
         footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={driveBackupBusy}
-              onClick={() => {
-                setDriveBackupOpen(false);
-                setDriveBackupToken(null);
-              }}
-            >
-              Hủy
+          backupStep === 'drive' ? (
+            <>
+              <Button
+                variant="secondary"
+                disabled={driveBackupBusy}
+                onClick={() => setBackupStep('choose')}
+              >
+                Quay lại
+              </Button>
+              {(driveBackupToken || accessToken) && (
+                <Button
+                  variant="primary"
+                  disabled={driveBackupBusy}
+                  onClick={() => void confirmBackupToDrive()}
+                >
+                  <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+                  {driveBackupBusy ? 'Đang tải lên Drive...' : 'Xác nhận sao lưu lên Drive'}
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button variant="secondary" onClick={closeBackupModal}>
+              Đóng
             </Button>
-            <Button
-              variant="primary"
-              disabled={driveBackupBusy}
-              onClick={() => void confirmBackupToDrive()}
-            >
-              <GoogleDriveLogo className="h-4 w-4 shrink-0" />
-              {driveBackupBusy ? 'Đang tải lên Drive...' : 'Xác nhận sao lưu lên Drive'}
-            </Button>
-          </>
+          )
         }
       >
-        <DriveDestinationPicker
-          accessToken={driveBackupToken || accessToken}
-          selectedFolder={lastDriveFolder}
-          onChangeFolder={setLastDriveFolder}
-          defaultLabel="GV Star / Sao lưu"
-          newSubFolderName={driveBackupSubFolder}
-          onChangeNewSubFolderName={setDriveBackupSubFolder}
-          disabled={driveBackupBusy}
-        />
+        {backupStep === 'choose' ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setBackupModalOpen(false);
+                void handleBackup();
+              }}
+              className="flex cursor-pointer flex-col items-start gap-2 rounded-md border border-line bg-surface-subtle p-4 text-left transition-colors hover:border-brand hover:bg-brand-soft/40"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface text-brand-ink">
+                <HardDrive className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-ink">Lưu về máy (JSON)</p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Tải tệp sao lưu trực tiếp về máy tính hoặc điện thoại để tự lưu trữ.
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDriveBackupToken(accessToken);
+                setBackupStep('drive');
+              }}
+              className="flex cursor-pointer flex-col items-start gap-2 rounded-md border border-line bg-surface-subtle p-4 text-left transition-colors hover:border-brand hover:bg-brand-soft/40"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface">
+                <GoogleDriveLogo className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-ink">Lưu lên Google Drive</p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Chọn thư mục trên Google Drive để lưu bản sao lưu và dễ khôi phục trên máy khác.
+                </p>
+              </div>
+            </button>
+          </div>
+        ) : !(driveBackupToken || accessToken) ? (
+          <div className="rounded-md border border-line bg-surface-subtle p-4">
+            <p className="text-sm font-medium text-ink">Kết nối Google Drive trước khi sao lưu</p>
+            <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+              Đăng nhập Google để chọn thư mục và tải tệp sao lưu dữ liệu GV Star (JSON) lên Google Drive của bạn.
+            </p>
+            <div className="mt-4">
+              <GoogleSignInButton
+                loading={isSigningIn}
+                onClick={async () => {
+                  const newToken = await signInGoogle();
+                  if (newToken) {
+                    setDriveBackupToken(newToken);
+                    showToast('Đã kết nối Google Drive.', 'success');
+                  }
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <DriveDestinationPicker
+            accessToken={driveBackupToken || accessToken}
+            selectedFolder={lastDriveFolder}
+            onChangeFolder={setLastDriveFolder}
+            defaultLabel="GV Star / Sao lưu"
+            newSubFolderName={driveBackupSubFolder}
+            onChangeNewSubFolderName={setDriveBackupSubFolder}
+            disabled={driveBackupBusy}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={restoreModalOpen}
+        onClose={() => setRestoreModalOpen(false)}
+        title="Khôi phục dữ liệu"
+        description="Chọn nguồn tệp sao lưu GV Star (.json). API key hiện tại trên thiết bị sẽ được giữ nguyên."
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setRestoreModalOpen(false)}>
+            Đóng
+          </Button>
+        }
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setRestoreModalOpen(false);
+              restoreInputRef.current?.click();
+            }}
+            className="flex cursor-pointer flex-col items-start gap-2 rounded-md border border-line bg-surface-subtle p-4 text-left transition-colors hover:border-brand hover:bg-brand-soft/40"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface text-brand-ink">
+              <HardDrive className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">Chọn tệp từ máy (JSON)</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                Mở tệp sao lưu <code>.json</code> có sẵn trên máy tính hoặc điện thoại này.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRestoreModalOpen(false);
+              void handlePickRestoreFromDrive();
+            }}
+            className="flex cursor-pointer flex-col items-start gap-2 rounded-md border border-line bg-surface-subtle p-4 text-left transition-colors hover:border-brand hover:bg-brand-soft/40"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface">
+              <GoogleDriveLogo className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">Chọn tệp từ Google Drive</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                Chọn tệp sao lưu <code>.json</code> từ Google Drive của bạn để nhập vào thiết bị này.
+              </p>
+            </div>
+          </button>
+        </div>
       </Modal>
 
       <ConfirmDialog

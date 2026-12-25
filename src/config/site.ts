@@ -4,7 +4,7 @@ export interface MenuItemConfig {
   shortLabel: string;
   description: string;
   path: string;
-  icon: 'scan' | 'grading' | 'random' | 'settings';
+  icon: 'scan' | 'grading' | 'whiteboard' | 'random' | 'settings';
   group: 'tools' | 'system';
   status?: 'active' | 'coming-soon';
 }
@@ -19,7 +19,7 @@ export const SITE_CONFIG = {
   name: 'GV Star',
   version: '1.0.0',
   description:
-    'Bộ công cụ chạy trực tiếp trên trình duyệt dành cho giáo viên: scan tài liệu thành PDF sắc nét và chấm phiếu trắc nghiệm, đúng sai, tự luận.',
+    'Bộ công cụ chạy trực tiếp trên trình duyệt dành cho giáo viên: scan tài liệu thành PDF sắc nét, chấm phiếu trắc nghiệm và bảng trắng giảng dạy.',
   url: 'https://gv.ndh.io.vn',
   ogImage: '/ndh-gv-star.webp',
   logo: '/icon.svg',
@@ -46,6 +46,17 @@ export const MENU_ITEMS: MenuItemConfig[] = [
       'Quản lý đề kiểm tra, in phiếu tô, chấm tự động trắc nghiệm & đúng/sai bằng camera, hỗ trợ AI chấm tự luận và xuất bảng điểm PDF, Excel.',
     path: '/cham-trac-nghiem',
     icon: 'grading',
+    group: 'tools',
+    status: 'active',
+  },
+  {
+    id: 'whiteboard',
+    label: 'Bảng trắng',
+    shortLabel: 'Bảng trắng',
+    description:
+      'Bảng viết vô hạn nhiều tab để giảng dạy trực quan: vẽ hình, sơ đồ tư duy, nhập trang PDF, chèn video/YouTube, đồng hồ đếm ngược và gọi tên.',
+    path: '/bang-trang',
+    icon: 'whiteboard',
     group: 'tools',
     status: 'active',
   },
