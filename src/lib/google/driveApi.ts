@@ -369,7 +369,7 @@ async function findOrCreateFolder(
 
 export async function ensureGvStarFolder(
   accessToken: string,
-  subFolder?: 'Scan tài liệu' | 'Chấm phiếu'
+  subFolder?: 'Scan tài liệu' | 'Chấm phiếu' | 'Sao lưu'
 ): Promise<string> {
   const rootFolderId = await findOrCreateFolder(accessToken, 'GV Star');
   if (!subFolder) return rootFolderId;
@@ -380,7 +380,7 @@ export async function resolveUploadFolder(
   accessToken: string,
   opts: {
     selectedFolder: PickedDriveFolder | null;
-    defaultSubFolder: 'Scan tài liệu' | 'Chấm phiếu';
+    defaultSubFolder: 'Scan tài liệu' | 'Chấm phiếu' | 'Sao lưu';
     newSubFolderName?: string;
   }
 ): Promise<{ folderId: string; displayPath: string }> {

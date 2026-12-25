@@ -42,9 +42,17 @@ import {
   GoogleSignInButton,
   useGoogleAuth,
 } from '../../hooks/useGoogleAuth';
+import {
+  downloadDriveFileAsFile,
+  pickDriveFiles,
+  resolveUploadFolder,
+  uploadBlobToDrive,
+} from '../../lib/google/driveApi';
 import { usePwa } from '../../components/pwa/PwaProvider';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Modal } from '../../components/ui/Modal';
+import { DriveDestinationPicker } from '../../components/ui/DriveDestinationPicker';
 import { ClassManager } from '../classes/ClassManager';
 
 function formatBytes(bytes: number | null): string {
@@ -59,11 +67,16 @@ export default function SettingsPage() {
   const { showToast } = useToast();
   const {
     user: googleUser,
+    accessToken,
     isDriveConnected,
     isSigningIn,
     authError,
+    lastDriveFolder,
+    setLastDriveFolder,
     signIn: signInGoogle,
     signOut: signOutGoogle,
+    openConnectModal,
+    handleDriveError,
   } = useGoogleAuth();
   const { canInstall, isStandalone, isIosSafari, needRefresh, promptInstall, checkForUpdate, applyUpdate } =
     usePwa();
@@ -91,6 +104,15 @@ export default function SettingsPage() {
   const [wipeOpen, setWipeOpen] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [driveBackupOpen, setDriveBackupOpen] = useState(false);
+  const [driveBackupToken, setDriveBackupToken] = useState<string | null>(null);
+  const [driveBackupSubFolder, setDriveBackupSubFolder] = useState('');
+  const [driveBackupBusy, setDriveBackupBusy] = useState(false);
+  const [driveRestoreBusy, setDriveRestoreBusy] = useState(false);
+  const [pendingRestoreFile, setPendingRestoreFile] = useState<{
+    name: string;
+    text: string;
+  } | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const loadSummary = async () => {
@@ -205,6 +227,117 @@ export default function SettingsPage() {
         err instanceof Error ? err.message : 'Không thể khôi phục tệp sao lưu.',
         'error'
       );
+    }
+  };
+
+  const requestBackupToDrive = () => {
+    if (!accessToken) {
+      openConnectModal({
+        reason:
+          'Đăng nhập Google để chọn thư mục và lưu tệp sao lưu dữ liệu GV Star (JSON) lên Google Drive của bạn.',
+        onConnected: (newToken) => {
+          setDriveBackupToken(newToken);
+          setDriveBackupOpen(true);
+        },
+      });
+      return;
+    }
+    setDriveBackupToken(accessToken);
+    setDriveBackupOpen(true);
+  };
+
+  const confirmBackupToDrive = async () => {
+    const token = driveBackupToken || accessToken;
+    if (!token) {
+      showToast('Vui lòng đăng nhập Google trước khi sao lưu lên Drive.', 'warning');
+      return;
+    }
+    setDriveBackupBusy(true);
+    try {
+      const payload = await exportBackupJson();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const stamp = new Date().toISOString().slice(0, 10);
+      const fileName = `gv-star-sao-luu-${stamp}.json`;
+
+      const { folderId, displayPath } = await resolveUploadFolder(token, {
+        selectedFolder: lastDriveFolder,
+        defaultSubFolder: 'Sao lưu',
+        newSubFolderName: driveBackupSubFolder,
+      });
+
+      await uploadBlobToDrive(token, {
+        blob,
+        name: fileName,
+        mimeType: 'application/json',
+        folderId,
+      });
+
+      setDriveBackupSubFolder('');
+      setDriveBackupOpen(false);
+      setDriveBackupToken(null);
+      showToast(
+        `Đã sao lưu "${fileName}" lên Google Drive (${displayPath}) — không gồm API key.`,
+        'success'
+      );
+    } catch (err) {
+      showToast(handleDriveError(err), 'error');
+    } finally {
+      setDriveBackupBusy(false);
+    }
+  };
+
+  const handlePickRestoreFromDrive = async (tokenOverride?: string) => {
+    const token = tokenOverride || accessToken;
+    if (!token) {
+      openConnectModal({
+        reason:
+          'Đăng nhập Google để chọn tệp sao lưu GV Star (.json) từ Google Drive để khôi phục sang máy này.',
+        onConnected: (newToken) => {
+          void handlePickRestoreFromDrive(newToken);
+        },
+      });
+      return;
+    }
+
+    setDriveRestoreBusy(true);
+    try {
+      const picked = await pickDriveFiles(token, {
+        mimeTypes: 'application/json',
+        multiSelect: false,
+        title: 'Chọn tệp sao lưu GV Star (.json) từ Google Drive',
+      });
+      if (!picked.length) return;
+
+      const file = await downloadDriveFileAsFile(token, picked[0]);
+      const text = await file.text();
+      setPendingRestoreFile({ name: file.name, text });
+    } catch (err) {
+      showToast(handleDriveError(err), 'error');
+    } finally {
+      setDriveRestoreBusy(false);
+    }
+  };
+
+  const confirmRestoreFromDrive = async () => {
+    if (!pendingRestoreFile) return;
+    setDriveRestoreBusy(true);
+    try {
+      const stats = await importBackupJson(pendingRestoreFile.text);
+      await loadSummary();
+      setPendingRestoreFile(null);
+      showToast(
+        `Khôi phục từ Drive xong: ${stats.classes} lớp, ${stats.exams} đề, ${stats.papers} bài chấm, ${stats.scanDocs} tài liệu scan.`,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Tệp trên Drive không phải bản sao lưu GV Star hợp lệ.',
+        'error'
+      );
+    } finally {
+      setDriveRestoreBusy(false);
     }
   };
 
@@ -598,7 +731,15 @@ export default function SettingsPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => void handleBackup()}>
               <Download className="h-4 w-4" />
-              Sao lưu dữ liệu (JSON)
+              Sao lưu về máy (JSON)
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={driveBackupBusy}
+              onClick={requestBackupToDrive}
+            >
+              <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+              {driveBackupBusy ? 'Đang sao lưu...' : 'Sao lưu lên Drive'}
             </Button>
             <input
               ref={restoreInputRef}
@@ -612,7 +753,15 @@ export default function SettingsPage() {
               onClick={() => restoreInputRef.current?.click()}
             >
               <Upload className="h-4 w-4" />
-              Khôi phục từ tệp JSON
+              Khôi phục từ máy
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={driveRestoreBusy}
+              onClick={() => void handlePickRestoreFromDrive()}
+            >
+              <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+              {driveRestoreBusy ? 'Đang tải từ Drive...' : 'Khôi phục từ Drive'}
             </Button>
             <Button variant="danger" onClick={() => setWipeOpen(true)}>
               <ShieldAlert className="h-4 w-4" />
@@ -721,6 +870,60 @@ export default function SettingsPage() {
         busy={wiping}
         onConfirm={() => void handleWipeAll()}
         onCancel={() => setWipeOpen(false)}
+      />
+
+      <Modal
+        open={driveBackupOpen}
+        onClose={() => {
+          if (driveBackupBusy) return;
+          setDriveBackupOpen(false);
+          setDriveBackupToken(null);
+        }}
+        title="Sao lưu dữ liệu lên Google Drive"
+        description="Sao lưu danh sách lớp, đề kiểm tra, kết quả chấm điểm và thông tin tài liệu (không bao gồm API key)."
+        size="md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={driveBackupBusy}
+              onClick={() => {
+                setDriveBackupOpen(false);
+                setDriveBackupToken(null);
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              disabled={driveBackupBusy}
+              onClick={() => void confirmBackupToDrive()}
+            >
+              <GoogleDriveLogo className="h-4 w-4 shrink-0" />
+              {driveBackupBusy ? 'Đang tải lên Drive...' : 'Xác nhận sao lưu lên Drive'}
+            </Button>
+          </>
+        }
+      >
+        <DriveDestinationPicker
+          accessToken={driveBackupToken || accessToken}
+          selectedFolder={lastDriveFolder}
+          onChangeFolder={setLastDriveFolder}
+          defaultLabel="GV Star / Sao lưu"
+          newSubFolderName={driveBackupSubFolder}
+          onChangeNewSubFolderName={setDriveBackupSubFolder}
+          disabled={driveBackupBusy}
+        />
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingRestoreFile)}
+        title="Khôi phục dữ liệu từ Google Drive?"
+        message={`Nhập dữ liệu từ tệp "${pendingRestoreFile?.name || ''}" vào thiết bị này? Danh sách lớp, đề kiểm tra và bài chấm trùng mã sẽ được cập nhật theo bản sao lưu (API key hiện tại trên máy vẫn được giữ nguyên).`}
+        confirmLabel="Khôi phục dữ liệu"
+        busy={driveRestoreBusy}
+        onConfirm={() => void confirmRestoreFromDrive()}
+        onCancel={() => setPendingRestoreFile(null)}
       />
     </div>
   );
