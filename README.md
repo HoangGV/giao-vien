@@ -1,7 +1,7 @@
 # GV Star - Hướng dẫn cài đặt
 
 ## Phần 1: Tạo dự án trên Firebase Console
-1. Mở trình duyệt vào [console.firebase.google.com](console.firebase.google.com) và đăng nhập Gmail của bạn.
+1. Mở trình duyệt vào [console.firebase.google.com](https://console.firebase.google.com) và đăng nhập Gmail của bạn.
 2. Bấm **Create a new Firebase project** (Tạo dự án Firebase mới):
 - Đặt tên dự án, ví dụ: `gv-star` → bấm Continue (Tiếp tục).
 - Tắt công tắc **Google Analytics** (không cần thiết) → bấm **Create project** (Tạo dự án).
@@ -32,7 +32,7 @@
 
 ## Phần 4: Cấu hình Google Drive API trên Google Cloud Console
 > Mẹo quan trọng: Dự án Firebase bạn vừa tạo cũng chính là dự án trên Google Cloud (cùng tên, cùng ID).
-1. Mở [console.cloud.google.com](console.cloud.google.com) bằng đúng tài khoản Gmail ở trên.
+1. Mở [console.cloud.google.com](https://console.cloud.google.com) bằng đúng tài khoản Gmail ở trên.
 2. Chọn đúng dự án: Nhìn góc trên cùng bên trái (ngay bên phải chữ **Google Cloud**), bấm vào ô thả xuống tên dự án → chọn dự án `gv-star` (tên đã tạo ở **Phần 1**).
 3. Bấm nút 3 gạch ngang ☰ ở góc trên cùng bên trái màn hình → kéo xuống bấm chọn **APIs & Services** (API và dịch vụ).
 4. Bật 2 API bắt buộc, trên thanh tìm kiếm:
